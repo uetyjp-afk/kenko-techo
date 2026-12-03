@@ -18,7 +18,7 @@ section.tab.on{display:block}
 .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
 .card h2{font-size:19px;margin:0 0 12px;color:var(--acc)}
 label.fl{display:block;font-size:15px;color:var(--mut);margin:12px 0 4px}
-input[type=date],input[type=text],input[type=number],textarea,select{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input[type=date],input[type=time],input[type=text],input[type=number],textarea,select{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 textarea{min-height:64px}
 .row3{display:flex;gap:10px}
 .row3>div{flex:1}
@@ -55,6 +55,8 @@ footer{text-align:center;color:var(--mut);font-size:14px;padding:6px 0 2px}
 #modal img{max-width:96vw;max-height:92vh;border-radius:8px}
 #modal .x{position:absolute;top:14px;right:14px;width:48px;height:48px;border-radius:50%;border:none;background:#fff;font-size:22px;cursor:pointer}
 svg.chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+.item.tap{cursor:pointer}
+.item.tap:active{background:#f0fdfa}
 .hidden{display:none}
 </style>
 </head>
@@ -62,34 +64,46 @@ svg.chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);bo
 <header>健康手帳</header>
 <main>
 
-<!-- 今日 -->
-<section class="tab on" id="tab-today">
+<!-- 記録 -->
+<section class="tab on" id="tab-record">
   <div class="card">
-    <h2>今日の記録</h2>
-    <label class="fl">日付</label>
-    <input type="date" id="dDate">
-    <label class="fl">体重（kg）</label>
-    <input type="number" id="dWeight" inputmode="decimal" step="0.1" placeholder="例 65.0">
-    <label class="fl">血圧・朝（最高 / 最低 / 脈拍）</label>
-    <div class="row3">
-      <div><input type="number" id="dBpAmS" inputmode="numeric" placeholder="最高"></div>
-      <div><input type="number" id="dBpAmD" inputmode="numeric" placeholder="最低"></div>
-      <div><input type="number" id="dBpAmP" inputmode="numeric" placeholder="脈拍"></div>
+    <h2>記録</h2>
+    <button class="btn" id="eAddBtn">＋ 記録を追加</button>
+    <div id="eChooser" class="hidden">
+      <button class="btn sub" id="eAddWeight">体重を追加</button>
+      <button class="btn sub" id="eAddBp">血圧を追加</button>
+      <button class="btn sub" id="eAddTemp">体温を追加</button>
     </div>
-    <label class="fl">血圧・晩（最高 / 最低 / 脈拍）</label>
-    <div class="row3">
-      <div><input type="number" id="dBpPmS" inputmode="numeric" placeholder="最高"></div>
-      <div><input type="number" id="dBpPmD" inputmode="numeric" placeholder="最低"></div>
-      <div><input type="number" id="dBpPmP" inputmode="numeric" placeholder="脈拍"></div>
-    </div>
+  </div>
+  <div class="card hidden" id="eFormCard">
+    <h2 id="eFormTitle">記録を追加</h2>
     <div class="row2">
-      <div><label class="fl">体温・朝（℃）</label><input type="number" id="dTempAm" inputmode="decimal" step="0.1" placeholder="36.5"></div>
-      <div><label class="fl">体温・晩（℃）</label><input type="number" id="dTempPm" inputmode="decimal" step="0.1" placeholder="36.8"></div>
+      <div><label class="fl">日付</label><input type="date" id="eDate"></div>
+      <div><label class="fl">時刻</label><input type="time" id="eTime"></div>
+    </div>
+    <div id="eFieldsWeight">
+      <label class="fl">体重（kg）</label>
+      <input type="number" id="eWeight" inputmode="decimal" step="0.1" placeholder="例 65.0">
+    </div>
+    <div id="eFieldsBp" class="hidden">
+      <label class="fl">血圧（最高 / 最低 / 脈拍）</label>
+      <div class="row3">
+        <div><input type="number" id="eBpS" inputmode="numeric" placeholder="最高"></div>
+        <div><input type="number" id="eBpD" inputmode="numeric" placeholder="最低"></div>
+        <div><input type="number" id="eBpP" inputmode="numeric" placeholder="脈拍"></div>
+      </div>
+    </div>
+    <div id="eFieldsTemp" class="hidden">
+      <label class="fl">体温（℃）</label>
+      <input type="number" id="eTemp" inputmode="decimal" step="0.1" placeholder="36.5">
     </div>
     <label class="fl">メモ</label>
-    <textarea id="dMemo" placeholder="体調など"></textarea>
-    <button class="btn" id="dSave">保存する</button>
+    <textarea id="eMemo" placeholder="体調など"></textarea>
+    <button class="btn" id="eSave">記録する</button>
+    <button class="btn sub" id="eCancel">やめる</button>
+    <button class="btn danger hidden" id="eDelete">この記録を削除</button>
   </div>
+  <div id="entryList"></div>
 </section>
 
 <!-- 検査 -->
@@ -178,11 +192,11 @@ svg.chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);bo
   </div>
 </section>
 
-<footer>健康手帳 v2</footer>
+<footer>健康手帳 v3</footer>
 </main>
 
 <nav id="tabbar">
-  <button data-tab="today" class="on">今日</button>
+  <button data-tab="record" class="on">記録</button>
   <button data-tab="labs">検査</button>
   <button data-tab="graph">グラフ</button>
   <button data-tab="meds">薬</button>
@@ -199,13 +213,14 @@ let _db = null;
 function dbOpen() {
   if (_db) return Promise.resolve(_db);
   return new Promise((res, rej) => {
-    const rq = indexedDB.open(DB_NAME, 1);
+    const rq = indexedDB.open(DB_NAME, 2);
     rq.onupgradeneeded = () => {
       const db = rq.result;
-      db.createObjectStore('daily', { keyPath: 'date' });
-      db.createObjectStore('labs', { keyPath: 'id' });
-      db.createObjectStore('meds', { keyPath: 'id' });
-      db.createObjectStore('photos', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('daily')) db.createObjectStore('daily', { keyPath: 'date' });
+      if (!db.objectStoreNames.contains('labs')) db.createObjectStore('labs', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meds')) db.createObjectStore('meds', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('entries')) db.createObjectStore('entries', { keyPath: 'id' });
     };
     rq.onsuccess = () => { _db = rq.result; res(_db); };
     rq.onerror = () => rej(rq.error);
@@ -232,6 +247,7 @@ document.querySelectorAll('#tabbar button').forEach(b => {
   b.addEventListener('click', () => {
     document.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x === b));
     document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'record') renderEntries();
     if (b.dataset.tab === 'graph') renderGraphs();
     if (b.dataset.tab === 'labs') renderLabs();
     if (b.dataset.tab === 'meds') renderRx();
@@ -239,34 +255,166 @@ document.querySelectorAll('#tabbar button').forEach(b => {
   });
 });
 
-/* ===== Daily (今日) ===== */
-let curDaily = null;
-async function loadDaily() {
-  const date = document.getElementById('dDate').value || todayStr();
-  curDaily = await store.get('daily', date) || { date };
-  setNum('dWeight', curDaily.weight);
-  setNum('dBpAmS', curDaily.bpAmS); setNum('dBpAmD', curDaily.bpAmD); setNum('dBpAmP', curDaily.bpAmP);
-  setNum('dBpPmS', curDaily.bpPmS); setNum('dBpPmD', curDaily.bpPmD); setNum('dBpPmP', curDaily.bpPmP);
-  setNum('dTempAm', curDaily.tempAm); setNum('dTempPm', curDaily.tempPm);
-  document.getElementById('dMemo').value = curDaily.memo || '';
+/* ===== Entries (記録) =====
+   entries ストア: {id, type: "weight"|"bp"|"temp", dt: "YYYY-MM-DDTHH:MM", values, memo}
+   values は weight:{weight} / bp:{sys,dia,pulse} / temp:{temp}。 */
+const ENTRY_LABEL = { weight: '体重', bp: '血圧', temp: '体温' };
+let editEntryId = null;
+let entryType = 'weight';
+function nowParts() {
+  const d = new Date();
+  return {
+    date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
+    time: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+  };
 }
-async function saveDaily() {
-  const date = document.getElementById('dDate').value || todayStr();
-  const rec = Object.assign({}, curDaily, {
-    date,
-    weight: num('dWeight'),
-    bpAmS: num('dBpAmS'), bpAmD: num('dBpAmD'), bpAmP: num('dBpAmP'),
-    bpPmS: num('dBpPmS'), bpPmD: num('dBpPmD'), bpPmP: num('dBpPmP'),
-    tempAm: num('dTempAm'), tempPm: num('dTempPm'),
-    memo: document.getElementById('dMemo').value
-  });
-  delete rec.medCheck;
-  await store.put('daily', rec);
-  curDaily = rec;
-  alert('保存しました');
+function entrySummary(e) {
+  const v = e.values || {};
+  if (e.type === 'weight') return '体重　' + (v.weight != null ? v.weight + ' kg' : '');
+  if (e.type === 'bp') {
+    const bits = [];
+    if (v.sys != null || v.dia != null) bits.push((v.sys != null ? v.sys : '―') + ' / ' + (v.dia != null ? v.dia : '―') + ' mmHg');
+    if (v.pulse != null) bits.push('脈拍 ' + v.pulse);
+    return '血圧　' + bits.join('　');
+  }
+  if (e.type === 'temp') return '体温　' + (v.temp != null ? v.temp + ' ℃' : '');
+  return e.type || '';
 }
-document.getElementById('dDate').addEventListener('change', loadDaily);
-document.getElementById('dSave').addEventListener('click', saveDaily);
+function setEntryFieldsVisible() {
+  document.getElementById('eFieldsWeight').classList.toggle('hidden', entryType !== 'weight');
+  document.getElementById('eFieldsBp').classList.toggle('hidden', entryType !== 'bp');
+  document.getElementById('eFieldsTemp').classList.toggle('hidden', entryType !== 'temp');
+}
+function openEntryForm() {
+  const card = document.getElementById('eFormCard');
+  card.classList.remove('hidden');
+  try { card.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) {}
+}
+function closeEntryForm() {
+  document.getElementById('eFormCard').classList.add('hidden');
+  editEntryId = null;
+}
+function newEntry(type) {
+  editEntryId = null;
+  entryType = type;
+  const n = nowParts();
+  document.getElementById('eDate').value = n.date;
+  document.getElementById('eTime').value = n.time;
+  setNum('eWeight', null); setNum('eBpS', null); setNum('eBpD', null); setNum('eBpP', null); setNum('eTemp', null);
+  document.getElementById('eMemo').value = '';
+  document.getElementById('eFormTitle').textContent = ENTRY_LABEL[type] + 'を記録';
+  document.getElementById('eDelete').classList.add('hidden');
+  document.getElementById('eChooser').classList.add('hidden');
+  setEntryFieldsVisible();
+  openEntryForm();
+}
+async function editEntry(id) {
+  const e = await store.get('entries', id);
+  if (!e) return;
+  editEntryId = e.id;
+  entryType = e.type;
+  const dt = e.dt || '';
+  document.getElementById('eDate').value = dt.slice(0, 10) || todayStr();
+  document.getElementById('eTime').value = dt.slice(11, 16) || '';
+  const v = e.values || {};
+  setNum('eWeight', v.weight); setNum('eBpS', v.sys); setNum('eBpD', v.dia); setNum('eBpP', v.pulse); setNum('eTemp', v.temp);
+  document.getElementById('eMemo').value = e.memo || '';
+  document.getElementById('eFormTitle').textContent = ENTRY_LABEL[e.type] + 'を編集';
+  document.getElementById('eDelete').classList.remove('hidden');
+  setEntryFieldsVisible();
+  openEntryForm();
+}
+async function saveEntry() {
+  const date = document.getElementById('eDate').value;
+  if (!date) { alert('日付を入れてください'); return; }
+  const time = document.getElementById('eTime').value || '00:00';
+  let values = {};
+  if (entryType === 'weight') {
+    const w = num('eWeight');
+    if (w == null) { alert('体重を入れてください'); return; }
+    values = { weight: w };
+  } else if (entryType === 'bp') {
+    const s = num('eBpS'), d = num('eBpD'), p = num('eBpP');
+    if (s == null && d == null) { alert('血圧を入れてください'); return; }
+    values = { sys: s, dia: d, pulse: p };
+  } else {
+    const t = num('eTemp');
+    if (t == null) { alert('体温を入れてください'); return; }
+    values = { temp: t };
+  }
+  const rec = {
+    id: editEntryId || uid(),
+    type: entryType,
+    dt: date + 'T' + time,
+    values,
+    memo: document.getElementById('eMemo').value
+  };
+  await store.put('entries', rec);
+  closeEntryForm();
+  await renderEntries();
+  alert('記録しました');
+}
+async function deleteEntry() {
+  if (!editEntryId) return;
+  if (!confirm('この記録を削除しますか？')) return;
+  await store.del('entries', editEntryId);
+  closeEntryForm();
+  await renderEntries();
+}
+async function renderEntries() {
+  const list = ((await store.all('entries')) || []).slice()
+    .sort((a, b) => ((b.dt || '').localeCompare(a.dt || '')) || (b.id || '').localeCompare(a.id || ''));
+  const wrap = document.getElementById('entryList');
+  wrap.innerHTML = '';
+  if (!list.length) {
+    wrap.innerHTML = '<div class="card"><p class="note">まだ記録がありません。「記録を追加」から体重・血圧・体温を記録できます。</p></div>';
+    return;
+  }
+  let curDate = null;
+  let groupCard = null;
+  for (const e of list) {
+    const date = (e.dt || '').slice(0, 10);
+    if (date !== curDate) {
+      curDate = date;
+      groupCard = document.createElement('div'); groupCard.className = 'card';
+      const h = document.createElement('h2'); h.textContent = date;
+      groupCard.appendChild(h);
+      wrap.appendChild(groupCard);
+    }
+    const div = document.createElement('div'); div.className = 'item tap';
+    const time = (e.dt || '').slice(11, 16);
+    div.innerHTML = '<div class="vals"><b>' + esc(time) + '</b>　' + esc(entrySummary(e)) + (e.memo ? '<br>' + esc(e.memo) : '') + '</div>';
+    div.addEventListener('click', () => editEntry(e.id));
+    groupCard.appendChild(div);
+  }
+}
+document.getElementById('eAddBtn').addEventListener('click', () => {
+  document.getElementById('eChooser').classList.toggle('hidden');
+});
+document.getElementById('eAddWeight').addEventListener('click', () => newEntry('weight'));
+document.getElementById('eAddBp').addEventListener('click', () => newEntry('bp'));
+document.getElementById('eAddTemp').addEventListener('click', () => newEntry('temp'));
+document.getElementById('eSave').addEventListener('click', saveEntry);
+document.getElementById('eCancel').addEventListener('click', closeEntryForm);
+document.getElementById('eDelete').addEventListener('click', deleteEntry);
+
+/* 旧 daily（1日まとめ形式）から entries（1件ずつの記録）へ移行。変換した daily は削除するので再実行しても重複しない。 */
+async function migrateDaily() {
+  const daily = (await store.all('daily')) || [];
+  for (const rec of daily) {
+    const dt = (rec.date || todayStr()) + 'T00:00';
+    const made = [];
+    const mk = (type, values) => ({ id: uid(), type, dt, values, memo: '' });
+    if (rec.weight != null) made.push(mk('weight', { weight: rec.weight }));
+    if (rec.bpAmS != null || rec.bpAmD != null || rec.bpAmP != null) made.push(mk('bp', { sys: rec.bpAmS != null ? rec.bpAmS : null, dia: rec.bpAmD != null ? rec.bpAmD : null, pulse: rec.bpAmP != null ? rec.bpAmP : null }));
+    if (rec.bpPmS != null || rec.bpPmD != null || rec.bpPmP != null) made.push(mk('bp', { sys: rec.bpPmS != null ? rec.bpPmS : null, dia: rec.bpPmD != null ? rec.bpPmD : null, pulse: rec.bpPmP != null ? rec.bpPmP : null }));
+    if (rec.tempAm != null) made.push(mk('temp', { temp: rec.tempAm }));
+    if (rec.tempPm != null) made.push(mk('temp', { temp: rec.tempPm }));
+    if (rec.memo && made.length) made[0].memo = rec.memo;
+    for (const e of made) await store.put('entries', e);
+    await store.del('daily', rec.date);
+  }
+}
 
 /* ===== Labs (検査) ===== */
 let editLabId = null;
@@ -665,15 +813,15 @@ function chartSVG(title, unit, series) {
   return out;
 }
 async function renderGraphs() {
-  const daily = ((await store.all('daily')) || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const entries = ((await store.all('entries')) || []).slice().sort((a, b) => (a.dt || '').localeCompare(b.dt || ''));
   const labs = ((await store.all('labs')) || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  const dp = (key) => daily.map(d => ({ d: d.date, v: d[key] }));
+  const ep = (type, get) => entries.filter(e => e.type === type).map(e => ({ d: (e.dt || '').slice(0, 10), v: get(e.values || {}) }));
   const lpItem = (kind) => labs.map(d => ({ d: d.date, v: labItemVal(d, kind) }));
   let html = '';
-  html += chartSVG('体重', 'kg', [{ label: '体重', color: '#0f766e', points: dp('weight') }]);
-  html += chartSVG('血圧（朝）', 'mmHg', [
-    { label: '最高', color: '#dc2626', points: dp('bpAmS') },
-    { label: '最低', color: '#2563eb', points: dp('bpAmD') }
+  html += chartSVG('体重', 'kg', [{ label: '体重', color: '#0f766e', points: ep('weight', v => v.weight) }]);
+  html += chartSVG('血圧', 'mmHg', [
+    { label: '最高', color: '#dc2626', points: ep('bp', v => v.sys) },
+    { label: '最低', color: '#2563eb', points: ep('bp', v => v.dia) }
   ]);
   html += chartSVG('クレアチニン', 'mg/dL', [{ label: 'Cr', color: '#7c3aed', points: lpItem('cr') }]);
   html += chartSVG('シスタチンC', 'mg/L', [{ label: 'シスタチンC', color: '#ea580c', points: lpItem('cysc') }]);
@@ -682,7 +830,7 @@ async function renderGraphs() {
 
 /* ===== Settings: export / import ===== */
 async function exportData() {
-  const daily = (await store.all('daily')) || [];
+  const entries = (await store.all('entries')) || [];
   const meds = (await store.all('meds')) || [];
   const labsRaw = (await store.all('labs')) || [];
   const labs = [];
@@ -694,7 +842,7 @@ async function exportData() {
     }
     labs.push(o);
   }
-  return { type: 'kenko-backup', version: 2, exportedAt: new Date().toISOString(), daily, meds, labs };
+  return { type: 'kenko-backup', version: 3, exportedAt: new Date().toISOString(), entries, meds, labs };
 }
 async function importLabsArray(arr) {
   let n = 0;
@@ -754,8 +902,9 @@ async function importData(obj) {
   }
   if (obj.type === 'kenko-backup') {
     if (!confirm('バックアップを復元します。今のデータは上書きされます。よろしいですか？')) return 'やめました';
-    await store.clear('daily'); await store.clear('meds'); await store.clear('labs'); await store.clear('photos');
+    await store.clear('daily'); await store.clear('meds'); await store.clear('labs'); await store.clear('photos'); await store.clear('entries');
     for (const d of obj.daily || []) await store.put('daily', d);
+    for (const en of obj.entries || []) await store.put('entries', en);
     for (const m of obj.meds || []) await store.put('meds', m);
     for (const r of obj.labs || []) {
       const o = Object.assign({}, r, { photos: [] });
@@ -768,6 +917,7 @@ async function importData(obj) {
       }
       await store.put('labs', o);
     }
+    await migrateDaily();
     return 'バックアップを復元しました';
   }
   throw new Error('対応していない形式です');
@@ -788,7 +938,7 @@ document.getElementById('impFile').addEventListener('change', async (e) => {
     const obj = JSON.parse(await f.text());
     const msg = await importData(obj);
     alert(msg);
-    await loadDaily(); await renderLabs(); await renderRx();
+    await renderEntries(); await renderLabs(); await renderRx();
   } catch (err) {
     alert('読み込めませんでした：' + err.message);
   }
@@ -796,16 +946,15 @@ document.getElementById('impFile').addEventListener('change', async (e) => {
 });
 
 /* ===== init ===== */
-document.getElementById('dDate').value = todayStr();
 document.getElementById('lDate').value = todayStr();
 document.getElementById('rxDate').value = todayStr();
 labFormClear();
 rxFormClear();
-loadDaily().then(() => { renderLabs(); renderRx(); }).catch(e => console.error(e));
+migrateDaily().then(() => { renderEntries(); renderLabs(); renderRx(); }).catch(e => console.error(e));
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, saveDaily, loadDaily, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, renderEntries, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs };
 </script>
 </body>
 </html>
