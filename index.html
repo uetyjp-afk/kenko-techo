@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>健康手帳</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--acc:#0f766e;--acc2:#ccfbf1;--ink:#1f2937;--mut:#6b7280;--bad:#b91c1c;--line:#d1d5db}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;color:var(--ink);background:#f7faf9;font-size:17px}
+header{background:var(--acc);color:#fff;padding:14px 16px;font-size:22px;font-weight:700;position:sticky;top:0;z-index:5}
+main{padding:14px 14px 110px;max-width:640px;margin:0 auto}
+section.tab{display:none}
+section.tab.on{display:block}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+.card h2{font-size:19px;margin:0 0 12px;color:var(--acc)}
+label.fl{display:block;font-size:15px;color:var(--mut);margin:12px 0 4px}
+input[type=date],input[type=text],input[type=number],textarea,select{width:100%;font-size:18px;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:64px}
+.row3{display:flex;gap:10px}
+.row3>div{flex:1}
+.row2{display:flex;gap:10px}
+.row2>div{flex:1}
+button.btn{display:block;width:100%;min-height:54px;font-size:19px;font-weight:700;border:none;border-radius:12px;background:var(--acc);color:#fff;padding:12px;margin-top:16px;cursor:pointer}
+button.btn.sub{background:#e5e7eb;color:var(--ink)}
+button.btn.danger{background:#fee2e2;color:var(--bad)}
+button.mini{min-height:44px;font-size:16px;padding:8px 14px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.medchk{display:flex;align-items:center;gap:12px;padding:13px 10px;border:1px solid var(--line);border-radius:12px;margin:8px 0;background:#fff;cursor:pointer;font-size:18px}
+.medchk input{width:26px;height:26px;accent-color:var(--acc);flex:none}
+.medchk .tm{font-size:13px;color:#fff;background:var(--acc);border-radius:999px;padding:2px 10px;flex:none}
+.medchk.done{background:var(--acc2)}
+.timing-group{font-size:15px;color:var(--mut);margin:14px 0 2px;font-weight:700}
+.item{border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin:10px 0;background:#fff}
+.item .dt{font-weight:700;font-size:18px}
+.item .vals{font-size:16px;margin-top:5px;line-height:1.65}
+.bad{color:var(--bad);font-weight:700}
+.note{font-size:13px;color:var(--mut);line-height:1.6}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.thumbs .th{position:relative}
+.thumbs img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.thumbs .del{position:absolute;top:-8px;right:-8px;width:28px;height:28px;border-radius:50%;border:none;background:var(--bad);color:#fff;font-size:16px;line-height:1;cursor:pointer}
+.ckrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.ckrow label{display:flex;align-items:center;gap:7px;font-size:18px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff;cursor:pointer}
+.ckrow input{width:22px;height:22px;accent-color:var(--acc)}
+nav#tabbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1.5px solid var(--line);display:flex;z-index:10}
+nav#tabbar button{flex:1;border:none;background:none;font-size:15px;padding:10px 2px 14px;color:var(--mut);cursor:pointer;font-weight:700}
+nav#tabbar button.on{color:var(--acc)}
+footer{text-align:center;color:var(--mut);font-size:14px;padding:6px 0 2px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;z-index:50;align-items:center;justify-content:center}
+#modal.on{display:flex}
+#modal img{max-width:96vw;max-height:92vh;border-radius:8px}
+#modal .x{position:absolute;top:14px;right:14px;width:48px;height:48px;border-radius:50%;border:none;background:#fff;font-size:22px;cursor:pointer}
+svg.chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>健康手帳</header>
+<main>
+
+<!-- 今日 -->
+<section class="tab on" id="tab-today">
+  <div class="card">
+    <h2>今日の記録</h2>
+    <label class="fl">日付</label>
+    <input type="date" id="dDate">
+    <label class="fl">体重（kg）</label>
+    <input type="number" id="dWeight" inputmode="decimal" step="0.1" placeholder="例 65.0">
+    <label class="fl">血圧・朝（最高 / 最低 / 脈拍）</label>
+    <div class="row3">
+      <div><input type="number" id="dBpAmS" inputmode="numeric" placeholder="最高"></div>
+      <div><input type="number" id="dBpAmD" inputmode="numeric" placeholder="最低"></div>
+      <div><input type="number" id="dBpAmP" inputmode="numeric" placeholder="脈拍"></div>
+    </div>
+    <label class="fl">血圧・晩（最高 / 最低 / 脈拍）</label>
+    <div class="row3">
+      <div><input type="number" id="dBpPmS" inputmode="numeric" placeholder="最高"></div>
+      <div><input type="number" id="dBpPmD" inputmode="numeric" placeholder="最低"></div>
+      <div><input type="number" id="dBpPmP" inputmode="numeric" placeholder="脈拍"></div>
+    </div>
+    <div class="row2">
+      <div><label class="fl">体温・朝（℃）</label><input type="number" id="dTempAm" inputmode="decimal" step="0.1" placeholder="36.5"></div>
+      <div><label class="fl">体温・晩（℃）</label><input type="number" id="dTempPm" inputmode="decimal" step="0.1" placeholder="36.8"></div>
+    </div>
+    <label class="fl">メモ</label>
+    <textarea id="dMemo" placeholder="体調など"></textarea>
+    <button class="btn" id="dSave">保存する</button>
+  </div>
+  <div class="card">
+    <h2>今日の薬</h2>
+    <div id="todayMeds"></div>
+    <p class="note" id="todayMedsEmpty">薬が登録されていません。「薬」タブで登録してください。</p>
+  </div>
+</section>
+
+<!-- 検査 -->
+<section class="tab" id="tab-labs">
+  <div class="card" id="labFormCard">
+    <h2 id="labFormTitle">検査結果を追加</h2>
+    <label class="fl">日付</label>
+    <input type="date" id="lDate">
+    <div class="row2">
+      <div><label class="fl">クレアチニン（mg/dL）</label><input type="number" id="lCr" inputmode="decimal" step="0.01"></div>
+      <div><label class="fl">シスタチンC（mg/L）</label><input type="number" id="lCysc" inputmode="decimal" step="0.01"></div>
+    </div>
+    <div class="row2">
+      <div><label class="fl">eGFR</label><input type="number" id="lEgfr" inputmode="decimal" step="0.1"></div>
+      <div><label class="fl">BUN（mg/dL）</label><input type="number" id="lBun" inputmode="decimal" step="0.1"></div>
+    </div>
+    <div class="row2">
+      <div><label class="fl">尿蛋白/クレアチニン比 P:C（g/g）</label><input type="number" id="lPc" inputmode="decimal" step="0.01"></div>
+      <div><label class="fl">アルブミン/クレアチニン比 A:C（mg/g）</label><input type="number" id="lAc" inputmode="decimal" step="1"></div>
+    </div>
+    <div class="row2">
+      <div><label class="fl">Na（mmol/L）</label><input type="number" id="lNa" inputmode="decimal" step="0.1"></div>
+      <div><label class="fl">K（mmol/L）</label><input type="number" id="lK" inputmode="decimal" step="0.1"></div>
+    </div>
+    <label class="fl">メモ</label>
+    <textarea id="lMemo" placeholder="病院名など"></textarea>
+    <label class="fl">報告書の写真</label>
+    <input type="file" id="lPhotos" accept="image/*" multiple>
+    <div class="thumbs" id="lThumbs"></div>
+    <button class="btn" id="lSave">保存する</button>
+    <button class="btn sub hidden" id="lCancel">編集をやめる</button>
+  </div>
+  <div class="card">
+    <h2>検査結果の一覧</h2>
+    <div id="labList"></div>
+    <p class="note">色付けは目安です（Cr 0.65–1.07、シスタチンC 0.63–0.95、eGFR 60以上、BUN 8–20、P:C 0.14以下）。</p>
+  </div>
+</section>
+
+<!-- グラフ -->
+<section class="tab" id="tab-graph">
+  <div id="graphArea"></div>
+</section>
+
+<!-- 薬 -->
+<section class="tab" id="tab-meds">
+  <div class="card">
+    <h2 id="medFormTitle">薬を登録</h2>
+    <label class="fl">薬の名前</label>
+    <input type="text" id="mName" placeholder="例 ○○錠">
+    <label class="fl">1回の量</label>
+    <input type="text" id="mDose" placeholder="例 1錠、5mg">
+    <label class="fl">タイミング（複数えらべます）</label>
+    <div class="ckrow" id="mTimings">
+      <label><input type="checkbox" value="朝">朝</label>
+      <label><input type="checkbox" value="昼">昼</label>
+      <label><input type="checkbox" value="晩">晩</label>
+      <label><input type="checkbox" value="寝る前">寝る前</label>
+    </div>
+    <label class="fl">メモ</label>
+    <textarea id="mMemo" placeholder="食後など"></textarea>
+    <button class="btn" id="mSave">保存する</button>
+    <button class="btn sub hidden" id="mCancel">編集をやめる</button>
+  </div>
+  <div class="card">
+    <h2>登録した薬</h2>
+    <div id="medList"></div>
+  </div>
+</section>
+
+<!-- 設定 -->
+<section class="tab" id="tab-settings">
+  <div class="card">
+    <h2>バックアップ</h2>
+    <p class="note">すべての記録（写真ふくむ）をJSONファイルに書き出します。大切なデータの控えにしてください。</p>
+    <button class="btn" id="expBtn">JSONエクスポート（バックアップ）</button>
+    <label class="fl">JSONインポート（復元・検査データ追加）</label>
+    <input type="file" id="impFile" accept=".json,application/json">
+    <p class="note">バックアップ用JSON（復元）と、検査データ用JSON（検査記録として追加）の両方に対応しています。自動で判別します。</p>
+  </div>
+  <div class="card">
+    <h2>データについて</h2>
+    <p class="note">データはこの端末の中だけに保存されます。サーバーには送信されません。機種変更のときは、エクスポートしたJSONを新しい端末でインポートしてください。</p>
+  </div>
+</section>
+
+<footer>健康手帳 v1</footer>
+</main>
+
+<nav id="tabbar">
+  <button data-tab="today" class="on">今日</button>
+  <button data-tab="labs">検査</button>
+  <button data-tab="graph">グラフ</button>
+  <button data-tab="meds">薬</button>
+  <button data-tab="settings">設定</button>
+</nav>
+
+<div id="modal"><button class="x" id="modalX">✕</button><img id="modalImg" alt="報告書の写真"></div>
+
+<script>
+'use strict';
+/* ===== IndexedDB layer ===== */
+const DB_NAME = 'kenko-techo';
+let _db = null;
+function dbOpen() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open(DB_NAME, 1);
+    rq.onupgradeneeded = () => {
+      const db = rq.result;
+      db.createObjectStore('daily', { keyPath: 'date' });
+      db.createObjectStore('labs', { keyPath: 'id' });
+      db.createObjectStore('meds', { keyPath: 'id' });
+      db.createObjectStore('photos', { keyPath: 'id' });
+    };
+    rq.onsuccess = () => { _db = rq.result; res(_db); };
+    rq.onerror = () => rej(rq.error);
+  });
+}
+function tx(store, mode) {
+  return dbOpen().then(db => db.transaction(store, mode).objectStore(store));
+}
+function reqP(rq) { return new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
+const store = {
+  get: (s, k) => tx(s, 'readonly').then(o => reqP(o.get(k))),
+  all: (s) => tx(s, 'readonly').then(o => reqP(o.getAll())),
+  put: (s, v) => tx(s, 'readwrite').then(o => reqP(o.put(v))),
+  del: (s, k) => tx(s, 'readwrite').then(o => reqP(o.delete(k))),
+  clear: (s) => tx(s, 'readwrite').then(o => reqP(o.clear()))
+};
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
+function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function num(id) { const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); }
+function setNum(id, v) { document.getElementById(id).value = (v === null || v === undefined) ? '' : v; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const TIMINGS = ['朝', '昼', '晩', '寝る前'];
+
+/* ===== Tabs ===== */
+document.querySelectorAll('#tabbar button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'graph') renderGraphs();
+    if (b.dataset.tab === 'labs') renderLabs();
+    if (b.dataset.tab === 'meds') renderMeds();
+    if (b.dataset.tab === 'today') renderTodayMeds();
+    window.scrollTo(0, 0);
+  });
+});
+
+/* ===== Daily (今日) ===== */
+let curDaily = null;
+async function loadDaily() {
+  const date = document.getElementById('dDate').value || todayStr();
+  curDaily = await store.get('daily', date) || { date, medCheck: {} };
+  setNum('dWeight', curDaily.weight);
+  setNum('dBpAmS', curDaily.bpAmS); setNum('dBpAmD', curDaily.bpAmD); setNum('dBpAmP', curDaily.bpAmP);
+  setNum('dBpPmS', curDaily.bpPmS); setNum('dBpPmD', curDaily.bpPmD); setNum('dBpPmP', curDaily.bpPmP);
+  setNum('dTempAm', curDaily.tempAm); setNum('dTempPm', curDaily.tempPm);
+  document.getElementById('dMemo').value = curDaily.memo || '';
+  await renderTodayMeds();
+}
+async function saveDaily() {
+  const date = document.getElementById('dDate').value || todayStr();
+  const rec = Object.assign({}, curDaily, {
+    date,
+    weight: num('dWeight'),
+    bpAmS: num('dBpAmS'), bpAmD: num('dBpAmD'), bpAmP: num('dBpAmP'),
+    bpPmS: num('dBpPmS'), bpPmD: num('dBpPmD'), bpPmP: num('dBpPmP'),
+    tempAm: num('dTempAm'), tempPm: num('dTempPm'),
+    memo: document.getElementById('dMemo').value
+  });
+  rec.medCheck = (curDaily && curDaily.date === date) ? (curDaily.medCheck || {}) : {};
+  await store.put('daily', rec);
+  curDaily = rec;
+  alert('保存しました');
+}
+async function renderTodayMeds() {
+  const wrap = document.getElementById('todayMeds');
+  const meds = (await store.all('meds')) || [];
+  document.getElementById('todayMedsEmpty').style.display = meds.length ? 'none' : '';
+  const check = (curDaily && curDaily.medCheck) || {};
+  let html = '';
+  for (const t of TIMINGS) {
+    const list = meds.filter(m => (m.timings || []).includes(t));
+    if (!list.length) continue;
+    html += '<div class="timing-group">' + t + '</div>';
+    for (const m of list) {
+      const key = m.id + '|' + t;
+      const on = !!check[key];
+      html += '<label class="medchk' + (on ? ' done' : '') + '"><input type="checkbox" data-med="' + m.id + '" data-timing="' + t + '"' + (on ? ' checked' : '') + '><span class="tm">' + t + '</span><span>' + esc(m.name) + (m.dose ? '　' + esc(m.dose) : '') + '</span></label>';
+    }
+  }
+  wrap.innerHTML = html;
+  wrap.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', async () => {
+      const date = document.getElementById('dDate').value || todayStr();
+      let rec = await store.get('daily', date) || { date, medCheck: {} };
+      rec.medCheck = rec.medCheck || {};
+      rec.medCheck[cb.dataset.med + '|' + cb.dataset.timing] = cb.checked;
+      await store.put('daily', rec);
+      if (curDaily && curDaily.date === date) curDaily = rec;
+      cb.closest('.medchk').classList.toggle('done', cb.checked);
+    });
+  });
+}
+document.getElementById('dDate').addEventListener('change', loadDaily);
+document.getElementById('dSave').addEventListener('click', saveDaily);
+
+/* ===== Labs (検査) ===== */
+let editLabId = null;
+let editPhotoIds = [];
+const RANGES = { cr: [0.65, 1.07], cysc: [0.63, 0.95], egfr: [60, Infinity], bun: [8, 20], pc: [-Infinity, 0.14] };
+function badCls(key, v) {
+  if (v === null || v === undefined || v === '' || !RANGES[key]) return '';
+  const n = Number(v); const r = RANGES[key];
+  return (n < r[0] || n > r[1]) ? ' class="bad"' : '';
+}
+function blobToDataURL(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+}
+function dataURLToBlob(durl) {
+  const [head, b64] = durl.split(',');
+  const mime = (head.match(/data:(.*?);/) || [])[1] || 'image/jpeg';
+  const bin = atob(b64); const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+async function photoURL(id) {
+  const p = await store.get('photos', id);
+  if (!p || !p.blob) return null;
+  try { return URL.createObjectURL(p.blob); } catch (e) { return null; }
+}
+async function renderLabThumbs() {
+  const wrap = document.getElementById('lThumbs');
+  wrap.innerHTML = '';
+  for (const pid of editPhotoIds) {
+    const url = await photoURL(pid);
+    if (!url) continue;
+    const div = document.createElement('div'); div.className = 'th';
+    const img = document.createElement('img'); img.src = url; img.alt = '報告書';
+    img.addEventListener('click', () => openModal(url));
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕';
+    del.addEventListener('click', async () => {
+      editPhotoIds = editPhotoIds.filter(x => x !== pid);
+      await store.del('photos', pid);
+      renderLabThumbs();
+    });
+    div.appendChild(img); div.appendChild(del); wrap.appendChild(div);
+  }
+}
+document.getElementById('lPhotos').addEventListener('change', async (e) => {
+  for (const f of e.target.files) {
+    const id = uid();
+    await store.put('photos', { id, blob: f });
+    editPhotoIds.push(id);
+  }
+  e.target.value = '';
+  renderLabThumbs();
+});
+function openModal(url) {
+  document.getElementById('modalImg').src = url;
+  document.getElementById('modal').classList.add('on');
+}
+document.getElementById('modalX').addEventListener('click', () => document.getElementById('modal').classList.remove('on'));
+document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') e.target.classList.remove('on'); });
+
+function labFormClear() {
+  editLabId = null; editPhotoIds = [];
+  document.getElementById('labFormTitle').textContent = '検査結果を追加';
+  document.getElementById('lDate').value = todayStr();
+  ['lCr', 'lCysc', 'lEgfr', 'lBun', 'lPc', 'lAc', 'lNa', 'lK'].forEach(id => setNum(id, null));
+  document.getElementById('lMemo').value = '';
+  document.getElementById('lCancel').classList.add('hidden');
+  renderLabThumbs();
+}
+async function saveLab() {
+  const date = document.getElementById('lDate').value;
+  if (!date) { alert('日付を入れてください'); return; }
+  const rec = {
+    id: editLabId || uid(), date,
+    cr: num('lCr'), cysc: num('lCysc'), egfr: num('lEgfr'), bun: num('lBun'),
+    pc: num('lPc'), ac: num('lAc'), na: num('lNa'), k: num('lK'),
+    memo: document.getElementById('lMemo').value, photos: editPhotoIds.slice()
+  };
+  await store.put('labs', rec);
+  labFormClear();
+  await renderLabs();
+  alert('保存しました');
+}
+document.getElementById('lSave').addEventListener('click', saveLab);
+document.getElementById('lCancel').addEventListener('click', labFormClear);
+async function editLab(id) {
+  const r = await store.get('labs', id);
+  if (!r) return;
+  editLabId = r.id; editPhotoIds = (r.photos || []).slice();
+  document.getElementById('labFormTitle').textContent = '検査結果を編集';
+  document.getElementById('lDate').value = r.date || todayStr();
+  setNum('lCr', r.cr); setNum('lCysc', r.cysc); setNum('lEgfr', r.egfr); setNum('lBun', r.bun);
+  setNum('lPc', r.pc); setNum('lAc', r.ac); setNum('lNa', r.na); setNum('lK', r.k);
+  document.getElementById('lMemo').value = r.memo || '';
+  document.getElementById('lCancel').classList.remove('hidden');
+  renderLabThumbs();
+  window.scrollTo(0, 0);
+}
+async function deleteLab(id) {
+  if (!confirm('この検査結果を削除しますか？')) return;
+  const r = await store.get('labs', id);
+  if (r && r.photos) for (const pid of r.photos) await store.del('photos', pid);
+  await store.del('labs', id);
+  if (editLabId === id) labFormClear();
+  renderLabs();
+}
+async function renderLabs() {
+  const list = ((await store.all('labs')) || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const wrap = document.getElementById('labList');
+  if (!list.length) { wrap.innerHTML = '<p class="note">まだ検査結果がありません。</p>'; return; }
+  wrap.innerHTML = '';
+  for (const r of list) {
+    const parts = [];
+    if (r.cr != null) parts.push('<span' + badCls('cr', r.cr) + '>Cr ' + r.cr + '</span>');
+    if (r.cysc != null) parts.push('<span' + badCls('cysc', r.cysc) + '>シスタチンC ' + r.cysc + '</span>');
+    if (r.egfr != null) parts.push('<span' + badCls('egfr', r.egfr) + '>eGFR ' + r.egfr + '</span>');
+    if (r.bun != null) parts.push('<span' + badCls('bun', r.bun) + '>BUN ' + r.bun + '</span>');
+    if (r.pc != null) parts.push('<span' + badCls('pc', r.pc) + '>P:C ' + r.pc + '</span>');
+    if (r.ac != null) parts.push('<span>A:C ' + r.ac + '</span>');
+    if (r.na != null) parts.push('<span>Na ' + r.na + '</span>');
+    if (r.k != null) parts.push('<span>K ' + r.k + '</span>');
+    const div = document.createElement('div'); div.className = 'item';
+    div.innerHTML = '<div class="dt">' + esc(r.date) + '</div><div class="vals">' + parts.join('　') + '</div>' +
+      (r.memo ? '<div class="vals">' + esc(r.memo) + '</div>' : '') + '<div class="thumbs"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="edit">編集</button><button class="mini" data-act="del">削除</button></div>';
+    div.querySelector('[data-act=edit]').addEventListener('click', () => editLab(r.id));
+    div.querySelector('[data-act=del]').addEventListener('click', () => deleteLab(r.id));
+    const th = div.querySelector('.thumbs');
+    for (const pid of (r.photos || [])) {
+      const url = await photoURL(pid);
+      if (!url) continue;
+      const img = document.createElement('img'); img.src = url; img.alt = '報告書';
+      img.addEventListener('click', () => openModal(url));
+      th.appendChild(img);
+    }
+    wrap.appendChild(div);
+  }
+}
+
+/* ===== Meds (薬) ===== */
+let editMedId = null;
+function medFormClear() {
+  editMedId = null;
+  document.getElementById('medFormTitle').textContent = '薬を登録';
+  document.getElementById('mName').value = '';
+  document.getElementById('mDose').value = '';
+  document.getElementById('mMemo').value = '';
+  document.querySelectorAll('#mTimings input').forEach(c => c.checked = false);
+  document.getElementById('mCancel').classList.add('hidden');
+}
+async function saveMed() {
+  const name = document.getElementById('mName').value.trim();
+  if (!name) { alert('薬の名前を入れてください'); return; }
+  const timings = Array.from(document.querySelectorAll('#mTimings input:checked')).map(c => c.value);
+  const rec = { id: editMedId || uid(), name, dose: document.getElementById('mDose').value.trim(), timings, memo: document.getElementById('mMemo').value };
+  await store.put('meds', rec);
+  medFormClear();
+  await renderMeds();
+  await renderTodayMeds();
+  alert('保存しました');
+}
+document.getElementById('mSave').addEventListener('click', saveMed);
+document.getElementById('mCancel').addEventListener('click', medFormClear);
+async function editMed(id) {
+  const r = await store.get('meds', id);
+  if (!r) return;
+  editMedId = r.id;
+  document.getElementById('medFormTitle').textContent = '薬を編集';
+  document.getElementById('mName').value = r.name || '';
+  document.getElementById('mDose').value = r.dose || '';
+  document.getElementById('mMemo').value = r.memo || '';
+  document.querySelectorAll('#mTimings input').forEach(c => c.checked = (r.timings || []).includes(c.value));
+  document.getElementById('mCancel').classList.remove('hidden');
+  window.scrollTo(0, 0);
+}
+async function deleteMed(id) {
+  if (!confirm('この薬を削除しますか？')) return;
+  await store.del('meds', id);
+  if (editMedId === id) medFormClear();
+  renderMeds(); renderTodayMeds();
+}
+async function renderMeds() {
+  const list = (await store.all('meds')) || [];
+  const wrap = document.getElementById('medList');
+  if (!list.length) { wrap.innerHTML = '<p class="note">まだ薬が登録されていません。</p>'; return; }
+  wrap.innerHTML = '';
+  for (const m of list) {
+    const div = document.createElement('div'); div.className = 'item';
+    div.innerHTML = '<div class="dt">' + esc(m.name) + (m.dose ? '　' + esc(m.dose) : '') + '</div>' +
+      '<div class="vals">' + esc((m.timings || []).join('・')) + (m.memo ? '　' + esc(m.memo) : '') + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="edit">編集</button><button class="mini" data-act="del">削除</button></div>';
+    div.querySelector('[data-act=edit]').addEventListener('click', () => editMed(m.id));
+    div.querySelector('[data-act=del]').addEventListener('click', () => deleteMed(m.id));
+    wrap.appendChild(div);
+  }
+}
+
+/* ===== Graphs (グラフ) ===== */
+function chartSVG(title, unit, series) {
+  const pts = [];
+  series.forEach(s => s.points.forEach(p => { if (p.v != null && !isNaN(p.v)) pts.push(p); }));
+  if (!pts.length) return '';
+  let min = Math.min(...pts.map(p => p.v)), max = Math.max(...pts.map(p => p.v));
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.15; min -= pad; max += pad;
+  const W = 340, H = 180, L = 44, R = 10, T = 26, B = 26;
+  const dates = series[0].points.map(p => p.d);
+  const x = i => L + (W - L - R) * (dates.length <= 1 ? 0.5 : i / (dates.length - 1));
+  const y = v => T + (H - T - B) * (1 - (v - min) / (max - min));
+  let out = '<div class="card"><h2>' + esc(title) + (unit ? '（' + esc(unit) + '）' : '') + '</h2><svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">';
+  out += '<text x="' + L + '" y="14" font-size="10" fill="#6b7280">' + max.toFixed(1) + '</text>';
+  out += '<text x="' + L + '" y="' + (H - B + 14) + '" font-size="10" fill="#6b7280">' + min.toFixed(1) + '</text>';
+  series.forEach(s => {
+    const valid = s.points.map((p, i) => ({ p, i })).filter(o => o.p.v != null && !isNaN(o.p.v));
+    if (valid.length >= 2) out += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.5" points="' + valid.map(o => x(o.i) + ',' + y(o.p.v)).join(' ') + '"/>';
+    valid.forEach(o => { out += '<circle cx="' + x(o.i) + '" cy="' + y(o.p.v) + '" r="3.5" fill="' + s.color + '"/>'; });
+  });
+  if (dates.length) {
+    out += '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="#6b7280">' + esc(dates[0].slice(5)) + '</text>';
+    out += '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10" fill="#6b7280" text-anchor="end">' + esc(dates[dates.length - 1].slice(5)) + '</text>';
+  }
+  out += '</svg><div class="note">' + series.map(s => '<span style="color:' + s.color + '">●</span> ' + esc(s.label)).join('　') + '</div></div>';
+  return out;
+}
+async function renderGraphs() {
+  const daily = ((await store.all('daily')) || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const labs = ((await store.all('labs')) || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const dp = (key) => daily.map(d => ({ d: d.date, v: d[key] }));
+  const lp = (key) => labs.map(d => ({ d: d.date, v: d[key] }));
+  let html = '';
+  html += chartSVG('体重', 'kg', [{ label: '体重', color: '#0f766e', points: dp('weight') }]);
+  html += chartSVG('血圧（朝）', 'mmHg', [
+    { label: '最高', color: '#dc2626', points: dp('bpAmS') },
+    { label: '最低', color: '#2563eb', points: dp('bpAmD') }
+  ]);
+  html += chartSVG('クレアチニン', 'mg/dL', [{ label: 'Cr', color: '#7c3aed', points: lp('cr') }]);
+  html += chartSVG('シスタチンC', 'mg/L', [{ label: 'シスタチンC', color: '#ea580c', points: lp('cysc') }]);
+  document.getElementById('graphArea').innerHTML = html || '<div class="card"><p class="note">まだデータがありません。記録がたまるとグラフが表示されます。</p></div>';
+}
+
+/* ===== Settings: export / import ===== */
+async function exportData() {
+  const daily = (await store.all('daily')) || [];
+  const meds = (await store.all('meds')) || [];
+  const labsRaw = (await store.all('labs')) || [];
+  const labs = [];
+  for (const r of labsRaw) {
+    const o = Object.assign({}, r, { photos: [] });
+    for (const pid of (r.photos || [])) {
+      const p = await store.get('photos', pid);
+      if (p && p.blob) o.photos.push(await blobToDataURL(p.blob));
+    }
+    labs.push(o);
+  }
+  return { type: 'kenko-backup', version: 1, exportedAt: new Date().toISOString(), daily, meds, labs };
+}
+async function importLabsArray(arr) {
+  let n = 0;
+  for (const e of arr || []) {
+    const it = e.items || {};
+    await store.put('labs', {
+      id: uid(), date: e.date || todayStr(),
+      cr: it.cr != null ? it.cr : null, cysc: it.cysc != null ? it.cysc : null,
+      egfr: it.egfr != null ? it.egfr : null, bun: it.bun != null ? it.bun : null,
+      pc: it.pc != null ? it.pc : null, ac: it.ac != null ? it.ac : null,
+      na: it.na != null ? it.na : null, k: it.k != null ? it.k : null,
+      memo: e.memo || '', photos: []
+    });
+    n++;
+  }
+  return n;
+}
+async function importData(obj) {
+  if (!obj || typeof obj !== 'object') throw new Error('形式が違います');
+  if (obj.type === 'kenko-labs') {
+    const n = await importLabsArray(obj.labs);
+    return '検査データを ' + n + ' 件追加しました';
+  }
+  if (obj.type === 'kenko-backup') {
+    if (!confirm('バックアップを復元します。今のデータは上書きされます。よろしいですか？')) return 'やめました';
+    await store.clear('daily'); await store.clear('meds'); await store.clear('labs'); await store.clear('photos');
+    for (const d of obj.daily || []) await store.put('daily', d);
+    for (const m of obj.meds || []) await store.put('meds', m);
+    for (const r of obj.labs || []) {
+      const o = Object.assign({}, r, { photos: [] });
+      for (const durl of (r.photos || [])) {
+        if (typeof durl === 'string' && durl.startsWith('data:')) {
+          const pid = uid();
+          await store.put('photos', { id: pid, blob: dataURLToBlob(durl) });
+          o.photos.push(pid);
+        }
+      }
+      await store.put('labs', o);
+    }
+    return 'バックアップを復元しました';
+  }
+  throw new Error('対応していない形式です');
+}
+document.getElementById('expBtn').addEventListener('click', async () => {
+  const obj = await exportData();
+  const blob = new Blob([JSON.stringify(obj)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'kenko-backup-' + todayStr() + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+});
+document.getElementById('impFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try {
+    const obj = JSON.parse(await f.text());
+    const msg = await importData(obj);
+    alert(msg);
+    await loadDaily(); await renderLabs(); await renderMeds();
+  } catch (err) {
+    alert('読み込めませんでした：' + err.message);
+  }
+  e.target.value = '';
+});
+
+/* ===== init ===== */
+document.getElementById('dDate').value = todayStr();
+document.getElementById('lDate').value = todayStr();
+loadDaily().then(() => { renderLabs(); renderMeds(); }).catch(e => console.error(e));
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+window.__k = { store, saveDaily, loadDaily, saveLab, saveMed, importData, exportData, importLabsArray, renderLabs, renderMeds, renderTodayMeds, renderGraphs };
+</script>
+</body>
+</html>
