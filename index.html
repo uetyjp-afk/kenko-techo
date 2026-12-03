@@ -54,7 +54,10 @@ footer{text-align:center;color:var(--mut);font-size:14px;padding:6px 0 2px}
 #modal.on{display:flex}
 #modal img{max-width:96vw;max-height:92vh;border-radius:8px}
 #modal .x{position:absolute;top:14px;right:14px;width:48px;height:48px;border-radius:50%;border:none;background:#fff;font-size:22px;cursor:pointer}
-svg.chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+svg.chart{width:100%;height:auto;background:#fff;display:block}
+.bigval{font-size:42px;font-weight:800;line-height:1.15;color:var(--ink);margin-top:2px}
+.bigval .u{font-size:19px;font-weight:600;color:var(--mut);margin-left:5px}
+.bigdate{font-size:14px;color:var(--mut);margin:2px 0 6px}
 .item.tap{cursor:pointer}
 .item.tap:active{background:#f0fdfa}
 .hidden{display:none}
@@ -192,7 +195,7 @@ svg.chart{width:100%;height:auto;background:#fff;border:1px solid var(--line);bo
   </div>
 </section>
 
-<footer>健康手帳 v3</footer>
+<footer>健康手帳 v4</footer>
 </main>
 
 <nav id="tabbar">
@@ -786,46 +789,93 @@ function labItemVal(r, kind) {
   const fb = kind === 'cr' ? r.cr : r.cysc;
   return (fb === undefined) ? null : fb;
 }
-function chartSVG(title, unit, series) {
+function fmtVal(v) { return String(parseFloat(Number(v).toFixed(2))); }
+function fmtDateJP(d) {
+  const p = (d || '').split('-');
+  if (p.length !== 3) return d || '';
+  return Number(p[0]) + '年' + Number(p[1]) + '月' + Number(p[2]) + '日';
+}
+/* latest = {text, date} : グラフ上部に大きく出す最新値。無い場合は null。 */
+function chartSVG(title, unit, series, latest) {
   const pts = [];
   series.forEach(s => s.points.forEach(p => { if (p.v != null && !isNaN(p.v)) pts.push(p); }));
-  if (!pts.length) return '';
+  let head = '<div class="card"><h2>' + esc(title) + '</h2>';
+  if (!pts.length) return head + '<p class="note">データがありません</p></div>';
+  if (latest) {
+    head += '<div class="bigval">' + esc(latest.text) + (unit ? '<span class="u">' + esc(unit) + '</span>' : '') + '</div>' +
+      '<div class="bigdate">' + esc(fmtDateJP(latest.date)) + ' の記録</div>';
+  }
   let min = Math.min(...pts.map(p => p.v)), max = Math.max(...pts.map(p => p.v));
   if (min === max) { min -= 1; max += 1; }
-  const pad = (max - min) * 0.15; min -= pad; max += pad;
-  const W = 340, H = 180, L = 44, R = 10, T = 26, B = 26;
+  const pad = (max - min) * 0.18; min -= pad; max += pad;
+  const W = 360, H = 252, L = 48, R = 14, T = 30, B = 30;
   const dates = series[0].points.map(p => p.d);
   const x = i => L + (W - L - R) * (dates.length <= 1 ? 0.5 : i / (dates.length - 1));
   const y = v => T + (H - T - B) * (1 - (v - min) / (max - min));
-  let out = '<div class="card"><h2>' + esc(title) + (unit ? '（' + esc(unit) + '）' : '') + '</h2><svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">';
-  out += '<text x="' + L + '" y="14" font-size="10" fill="#6b7280">' + max.toFixed(1) + '</text>';
-  out += '<text x="' + L + '" y="' + (H - B + 14) + '" font-size="10" fill="#6b7280">' + min.toFixed(1) + '</text>';
-  series.forEach(s => {
+  const range = max - min;
+  const dec = range >= 20 ? 0 : (range >= 2 ? 1 : 2);
+  let out = head + '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '">';
+  /* 横グリッド線＋目盛り（5本） */
+  for (let gi = 0; gi <= 4; gi++) {
+    const gv = min + range * gi / 4, gy = y(gv);
+    out += '<line x1="' + L + '" y1="' + gy + '" x2="' + (W - R) + '" y2="' + gy + '" stroke="#e5e7eb" stroke-width="1"/>';
+    out += '<text x="' + (L - 6) + '" y="' + (gy + 4) + '" font-size="11" fill="#6b7280" text-anchor="end">' + gv.toFixed(dec) + '</text>';
+  }
+  const labelAll = pts.length <= 7;
+  series.forEach((s, si) => {
     const valid = s.points.map((p, i) => ({ p, i })).filter(o => o.p.v != null && !isNaN(o.p.v));
-    if (valid.length >= 2) out += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.5" points="' + valid.map(o => x(o.i) + ',' + y(o.p.v)).join(' ') + '"/>';
-    valid.forEach(o => { out += '<circle cx="' + x(o.i) + '" cy="' + y(o.p.v) + '" r="3.5" fill="' + s.color + '"/>'; });
+    if (valid.length >= 2) out += '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="' + valid.map(o => x(o.i).toFixed(1) + ',' + y(o.p.v).toFixed(1)).join(' ') + '"/>';
+    valid.forEach((o, vi) => {
+      const isLast = vi === valid.length - 1;
+      const cx = x(o.i), cy = y(o.p.v);
+      out += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (isLast ? 5.5 : 3.5) + '" fill="' + s.color + '"' + (isLast ? ' stroke="#fff" stroke-width="2"' : '') + '/>';
+      if (isLast || labelAll) {
+        const below = si > 0; /* 2系列目（血圧の最低）は点の下にラベル */
+        const lx = Math.max(L + 14, Math.min(W - R - 14, cx));
+        out += '<text x="' + lx.toFixed(1) + '" y="' + (below ? cy + 20 : cy - 11).toFixed(1) + '" font-size="12.5" font-weight="700" fill="' + s.color + '" text-anchor="middle">' + esc(fmtVal(o.p.v)) + '</text>';
+      }
+    });
   });
   if (dates.length) {
-    out += '<text x="' + L + '" y="' + (H - 6) + '" font-size="10" fill="#6b7280">' + esc(dates[0].slice(5)) + '</text>';
-    out += '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="10" fill="#6b7280" text-anchor="end">' + esc(dates[dates.length - 1].slice(5)) + '</text>';
+    out += '<text x="' + L + '" y="' + (H - 8) + '" font-size="11" fill="#6b7280">' + esc(dates[0].slice(5)) + '</text>';
+    if (dates.length > 1) out += '<text x="' + (W - R) + '" y="' + (H - 8) + '" font-size="11" fill="#6b7280" text-anchor="end">' + esc(dates[dates.length - 1].slice(5)) + '</text>';
   }
-  out += '</svg><div class="note">' + series.map(s => '<span style="color:' + s.color + '">●</span> ' + esc(s.label)).join('　') + '</div></div>';
+  out += '</svg>';
+  if (series.length > 1) out += '<div class="note">' + series.map(s => '<span style="color:' + s.color + '">●</span> ' + esc(s.label)).join('　') + '</div>';
+  out += '</div>';
   return out;
+}
+function lastValid(points) {
+  for (let i = points.length - 1; i >= 0; i--) { if (points[i].v != null && !isNaN(points[i].v)) return points[i]; }
+  return null;
 }
 async function renderGraphs() {
   const entries = ((await store.all('entries')) || []).slice().sort((a, b) => (a.dt || '').localeCompare(b.dt || ''));
   const labs = ((await store.all('labs')) || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const ep = (type, get) => entries.filter(e => e.type === type).map(e => ({ d: (e.dt || '').slice(0, 10), v: get(e.values || {}) }));
   const lpItem = (kind) => labs.map(d => ({ d: d.date, v: labItemVal(d, kind) }));
+  const wPts = ep('weight', v => v.weight);
+  const wLast = lastValid(wPts);
+  const bpS = ep('bp', v => v.sys), bpD = ep('bp', v => v.dia);
+  let bpLatest = null;
+  for (let i = bpS.length - 1; i >= 0; i--) {
+    if (bpS[i].v != null && !isNaN(bpS[i].v)) {
+      const dv = bpD[i] ? bpD[i].v : null;
+      bpLatest = { text: fmtVal(bpS[i].v) + '/' + (dv != null && !isNaN(dv) ? fmtVal(dv) : '―'), date: bpS[i].d };
+      break;
+    }
+  }
+  const crPts = lpItem('cr'), cyPts = lpItem('cysc');
+  const crLast = lastValid(crPts), cyLast = lastValid(cyPts);
   let html = '';
-  html += chartSVG('体重', 'kg', [{ label: '体重', color: '#0f766e', points: ep('weight', v => v.weight) }]);
+  html += chartSVG('体重', 'kg', [{ label: '体重', color: '#0f766e', points: wPts }], wLast ? { text: fmtVal(wLast.v), date: wLast.d } : null);
   html += chartSVG('血圧', 'mmHg', [
-    { label: '最高', color: '#dc2626', points: ep('bp', v => v.sys) },
-    { label: '最低', color: '#2563eb', points: ep('bp', v => v.dia) }
-  ]);
-  html += chartSVG('クレアチニン', 'mg/dL', [{ label: 'Cr', color: '#7c3aed', points: lpItem('cr') }]);
-  html += chartSVG('シスタチンC', 'mg/L', [{ label: 'シスタチンC', color: '#ea580c', points: lpItem('cysc') }]);
-  document.getElementById('graphArea').innerHTML = html || '<div class="card"><p class="note">まだデータがありません。記録がたまるとグラフが表示されます。</p></div>';
+    { label: '最高', color: '#dc2626', points: bpS },
+    { label: '最低', color: '#2563eb', points: bpD }
+  ], bpLatest);
+  html += chartSVG('クレアチニン', 'mg/dL', [{ label: 'Cr', color: '#7c3aed', points: crPts }], crLast ? { text: fmtVal(crLast.v), date: crLast.d } : null);
+  html += chartSVG('シスタチンC', 'mg/L', [{ label: 'シスタチンC', color: '#ea580c', points: cyPts }], cyLast ? { text: fmtVal(cyLast.v), date: cyLast.d } : null);
+  document.getElementById('graphArea').innerHTML = html;
 }
 
 /* ===== Settings: export / import ===== */
