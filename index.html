@@ -61,8 +61,9 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
 .item.tap{cursor:pointer}
 .item.tap:active{background:#f0fdfa}
 .hidden{display:none}
-.calnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.calnav .cal-title{font-size:20px;font-weight:800;color:var(--ink)}
+.calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.calnav .cal-title{flex:1;text-align:center;font-size:20px;font-weight:800;color:var(--ink)}
+.calnav button.today-btn{font-size:16px;min-width:60px}
 .calnav button{min-width:52px;min-height:44px;font-size:20px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--acc);cursor:pointer;font-weight:700}
 .cal-dow{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:14px;color:var(--mut);font-weight:700;margin-bottom:4px}
 .cal-dow .sun{color:#dc2626}
@@ -102,6 +103,7 @@ button.btn.hosp-on{background:#ea580c}
       <button type="button" id="calPrev" aria-label="前の月">‹</button>
       <div class="cal-title" id="calTitle">カレンダー</div>
       <button type="button" id="calNext" aria-label="次の月">›</button>
+      <button type="button" id="calToday" class="today-btn">今日</button>
     </div>
     <div class="cal-dow"><div class="sun">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="sat">土</div></div>
     <div class="cal-grid" id="calGrid"></div>
@@ -237,7 +239,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v6</footer>
+<footer>健康手帳 v7</footer>
 </main>
 
 <nav id="tabbar">
@@ -589,6 +591,7 @@ document.getElementById('calNext').addEventListener('click', () => {
   calCursor = { y: calCursor.m === 11 ? calCursor.y + 1 : calCursor.y, m: calCursor.m === 11 ? 0 : calCursor.m + 1 };
   renderCalendar();
 });
+document.getElementById('calToday').addEventListener('click', () => { selectDate(todayStr()); });
 document.getElementById('dayHospBtn').addEventListener('click', toggleHospitalDay);
 document.getElementById('eAddBtn').addEventListener('click', () => {
   document.getElementById('eChooser').classList.toggle('hidden');
