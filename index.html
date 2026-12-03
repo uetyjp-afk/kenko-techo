@@ -80,11 +80,20 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
 .cal-legend .dot{color:var(--acc);font-size:13px}
 .cal-legend .hosp{font-size:10px;font-weight:800;color:#fff;background:#ea580c;border-radius:5px;padding:1px 4px}
 button.btn.hosp-on{background:#ea580c}
+#dbNotice{background:#fef3c7;border:1.5px solid #f59e0b;border-radius:14px;padding:14px 16px;margin-bottom:16px}
+#dbNotice p{margin:0 0 6px;font-size:15px;line-height:1.6}
+#dbNotice .btn{margin-top:8px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:#111827;color:#fff;font-size:16px;font-weight:700;padding:12px 22px;border-radius:999px;z-index:60;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:92vw;text-align:center}
 </style>
 </head>
 <body>
 <header>健康手帳</header>
 <main>
+
+<div id="dbNotice" class="hidden">
+  <p><b>データの読み込みが止まっています。</b><br>開いたままになっている別の健康手帳の画面（ホーム画面のアプリやブラウザのタブ）が、データベースの更新を止めているようです。健康手帳の画面をすべて閉じてから、この画面を開き直してください。</p>
+  <button class="btn" id="dbReload" type="button">開き直す</button>
+</div>
 
 <!-- 記録 -->
 <section class="tab on" id="tab-record">
@@ -228,7 +237,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v5</footer>
+<footer>健康手帳 v6</footer>
 </main>
 
 <nav id="tabbar">
@@ -240,40 +249,108 @@ button.btn.hosp-on{background:#ea580c}
 </nav>
 
 <div id="modal"><button class="x" id="modalX">✕</button><img id="modalImg" alt="報告書の写真"></div>
+<div id="toast" class="hidden"></div>
 
 <script>
 'use strict';
-/* ===== IndexedDB layer ===== */
+/* ===== IndexedDB layer =====
+   v6: DBの版上げ（upgrade）が、開いたままの旧画面の接続にブロックされると
+   dbOpen() が永久に解決せず、保存もカレンダー描画も無反応になる不具合への対策。
+   - 接続に onversionchange を付け、新しい画面が版上げを求めたら旧画面側が自分で閉じる。
+   - 版上げが一定時間で終わらない場合は「止まっています」案内を出し、
+     まず現在の版のまま開いて暫定運用を試み、版上げが後から通ったら切り替える。
+   - 暫定運用中は存在しないストア（days 等）へのアクセスを store 側で吸収する。 */
 const DB_NAME = 'kenko-techo';
+const DB_VERSION = 3;
 let _db = null;
-function dbOpen() {
-  if (_db) return Promise.resolve(_db);
+let _dbPromise = null;
+function showDbNotice() { const el = document.getElementById('dbNotice'); if (el) el.classList.remove('hidden'); }
+function hideDbNotice() { const el = document.getElementById('dbNotice'); if (el) el.classList.add('hidden'); }
+function createStores(db) {
+  if (!db.objectStoreNames.contains('daily')) db.createObjectStore('daily', { keyPath: 'date' });
+  if (!db.objectStoreNames.contains('labs')) db.createObjectStore('labs', { keyPath: 'id' });
+  if (!db.objectStoreNames.contains('meds')) db.createObjectStore('meds', { keyPath: 'id' });
+  if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
+  if (!db.objectStoreNames.contains('entries')) db.createObjectStore('entries', { keyPath: 'id' });
+  if (!db.objectStoreNames.contains('days')) db.createObjectStore('days', { keyPath: 'date' });
+}
+function wireDb(db) {
+  /* 別の画面が新しい版を要求したら、この接続は自分から閉じて版上げを通す */
+  db.onversionchange = () => {
+    try { db.close(); } catch (e) {}
+    if (_db === db) { _db = null; _dbPromise = null; }
+  };
+  return db;
+}
+function openRequest(version) {
   return new Promise((res, rej) => {
-    const rq = indexedDB.open(DB_NAME, 3);
-    rq.onupgradeneeded = () => {
-      const db = rq.result;
-      if (!db.objectStoreNames.contains('daily')) db.createObjectStore('daily', { keyPath: 'date' });
-      if (!db.objectStoreNames.contains('labs')) db.createObjectStore('labs', { keyPath: 'id' });
-      if (!db.objectStoreNames.contains('meds')) db.createObjectStore('meds', { keyPath: 'id' });
-      if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
-      if (!db.objectStoreNames.contains('entries')) db.createObjectStore('entries', { keyPath: 'id' });
-      if (!db.objectStoreNames.contains('days')) db.createObjectStore('days', { keyPath: 'date' });
-    };
-    rq.onsuccess = () => { _db = rq.result; res(_db); };
-    rq.onerror = () => rej(rq.error);
+    let rq;
+    try { rq = (version == null) ? indexedDB.open(DB_NAME) : indexedDB.open(DB_NAME, version); }
+    catch (e) { rej(e); return; }
+    rq.onupgradeneeded = () => createStores(rq.result);
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error || new Error('データベースを開けませんでした'));
+    rq.onblocked = () => showDbNotice();
   });
 }
+function sleepMs(ms) { return new Promise(r => setTimeout(r, ms)); }
+function dbOpen() {
+  if (_db) return Promise.resolve(_db);
+  if (_dbPromise) return _dbPromise;
+  _dbPromise = (async () => {
+    const upgradeP = openRequest(DB_VERSION);
+    let db = await Promise.race([upgradeP, sleepMs(3000).then(() => null)]);
+    if (db) { hideDbNotice(); _db = wireDb(db); return _db; }
+    /* 3秒待っても版上げが終わらない＝旧画面が接続を握ってブロックしている可能性が高い */
+    showDbNotice();
+    let fallback = null;
+    try { fallback = await Promise.race([openRequest(null), sleepMs(3000).then(() => null)]); } catch (e) { fallback = null; }
+    if (fallback && fallback.version >= DB_VERSION) { hideDbNotice(); _db = wireDb(fallback); return _db; }
+    if (fallback) {
+      /* 現在の版のまま暫定運用する。版上げが後から通ったら本接続に切り替えて再描画する */
+      _db = wireDb(fallback);
+      upgradeP.then(async (upDb) => {
+        if (!upDb) return;
+        hideDbNotice();
+        _db = wireDb(upDb);
+        _dbPromise = Promise.resolve(_db);
+        try { await migrateDaily(); } catch (e) { console.error(e); }
+        renderEntries().catch(e => console.error(e));
+        renderLabs().catch(e => console.error(e));
+        renderRx().catch(e => console.error(e));
+      }).catch(() => {});
+      return _db;
+    }
+    /* 暫定接続も開けない場合は版上げの完了を待ち続ける（旧画面が閉じられれば自動で進む） */
+    db = await upgradeP;
+    hideDbNotice();
+    _db = wireDb(db);
+    return _db;
+  })();
+  _dbPromise.catch(() => { _dbPromise = null; });
+  return _dbPromise;
+}
 function tx(store, mode) {
-  return dbOpen().then(db => db.transaction(store, mode).objectStore(store));
+  return dbOpen().then(db => db.objectStoreNames.contains(store) ? db.transaction(store, mode).objectStore(store) : null);
 }
 function reqP(rq) { return new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
 const store = {
-  get: (s, k) => tx(s, 'readonly').then(o => reqP(o.get(k))),
-  all: (s) => tx(s, 'readonly').then(o => reqP(o.getAll())),
-  put: (s, v) => tx(s, 'readwrite').then(o => reqP(o.put(v))),
-  del: (s, k) => tx(s, 'readwrite').then(o => reqP(o.delete(k))),
-  clear: (s) => tx(s, 'readwrite').then(o => reqP(o.clear()))
+  get: (s, k) => tx(s, 'readonly').then(o => o ? reqP(o.get(k)) : undefined),
+  all: (s) => tx(s, 'readonly').then(o => o ? reqP(o.getAll()) : []),
+  put: (s, v) => tx(s, 'readwrite').then(o => o ? reqP(o.put(v)) : undefined),
+  del: (s, k) => tx(s, 'readwrite').then(o => o ? reqP(o.delete(k)) : undefined),
+  clear: (s) => tx(s, 'readwrite').then(o => o ? reqP(o.clear()) : undefined)
 };
+let _toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  if (_toastTimer) clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+document.getElementById('dbReload').addEventListener('click', () => location.reload());
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
 function todayStr() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function num(id) { const v = document.getElementById(id).value.trim(); return v === '' ? null : Number(v); }
@@ -284,10 +361,10 @@ document.querySelectorAll('#tabbar button').forEach(b => {
   b.addEventListener('click', () => {
     document.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x === b));
     document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab));
-    if (b.dataset.tab === 'record') renderEntries();
-    if (b.dataset.tab === 'graph') renderGraphs();
-    if (b.dataset.tab === 'labs') renderLabs();
-    if (b.dataset.tab === 'meds') renderRx();
+    if (b.dataset.tab === 'record') renderEntries().catch(e => console.error(e));
+    if (b.dataset.tab === 'graph') renderGraphs().catch(e => console.error(e));
+    if (b.dataset.tab === 'labs') renderLabs().catch(e => console.error(e));
+    if (b.dataset.tab === 'meds') renderRx().catch(e => console.error(e));
     window.scrollTo(0, 0);
   });
 });
@@ -386,19 +463,33 @@ async function saveEntry() {
     values,
     memo: document.getElementById('eMemo').value
   };
-  await store.put('entries', rec);
+  try {
+    await store.put('entries', rec);
+  } catch (e) {
+    console.error(e);
+    alert('保存できませんでした。画面上の案内を確認して、もう一度お試しください。');
+    return;
+  }
   closeEntryForm();
   selDate = date;
   calCursor = { y: Number(date.slice(0, 4)), m: Number(date.slice(5, 7)) - 1 };
-  await renderEntries();
-  alert('記録しました');
+  try { await renderEntries(); } catch (e) { console.error(e); }
+  try { window.scrollTo(0, 0); } catch (e) {}
+  showToast('記録しました');
 }
 async function deleteEntry() {
   if (!editEntryId) return;
   if (!confirm('この記録を削除しますか？')) return;
-  await store.del('entries', editEntryId);
+  try {
+    await store.del('entries', editEntryId);
+  } catch (e) {
+    console.error(e);
+    alert('削除できませんでした。もう一度お試しください。');
+    return;
+  }
   closeEntryForm();
-  await renderEntries();
+  try { await renderEntries(); } catch (e) { console.error(e); }
+  showToast('削除しました');
 }
 /* ===== カレンダー（記録タブ） =====
    days ストア: {date: "YYYY-MM-DD", hospital: true} … 手動で登録した「病院の日」。
@@ -487,8 +578,8 @@ async function renderDayDetail() {
   }
 }
 async function renderEntries() {
-  await renderCalendar();
-  await renderDayDetail();
+  try { await renderCalendar(); } catch (e) { console.error(e); }
+  try { await renderDayDetail(); } catch (e) { console.error(e); }
 }
 document.getElementById('calPrev').addEventListener('click', () => {
   calCursor = { y: calCursor.m === 0 ? calCursor.y - 1 : calCursor.y, m: calCursor.m === 0 ? 11 : calCursor.m - 1 };
@@ -1110,11 +1201,16 @@ document.getElementById('lDate').value = todayStr();
 document.getElementById('rxDate').value = todayStr();
 labFormClear();
 rxFormClear();
-migrateDaily().then(() => { renderEntries(); renderLabs(); renderRx(); }).catch(e => console.error(e));
+(async () => {
+  try { await migrateDaily(); } catch (e) { console.error(e); }
+  renderEntries().catch(e => console.error(e));
+  renderLabs().catch(e => console.error(e));
+  renderRx().catch(e => console.error(e));
+})();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
