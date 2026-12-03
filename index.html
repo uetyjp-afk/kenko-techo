@@ -61,6 +61,25 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
 .item.tap{cursor:pointer}
 .item.tap:active{background:#f0fdfa}
 .hidden{display:none}
+.calnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.calnav .cal-title{font-size:20px;font-weight:800;color:var(--ink)}
+.calnav button{min-width:52px;min-height:44px;font-size:20px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--acc);cursor:pointer;font-weight:700}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:14px;color:var(--mut);font-weight:700;margin-bottom:4px}
+.cal-dow .sun{color:#dc2626}
+.cal-dow .sat{color:#2563eb}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-cell{position:relative;min-height:52px;border:1.5px solid var(--line);border-radius:10px;background:#fff;padding:4px 2px 14px;text-align:center;cursor:pointer;font-size:16px;color:var(--ink)}
+.cal-cell:active{background:#f0fdfa}
+.cal-cell.dim{color:#b6bcc4;background:#fafafa}
+.cal-cell.today{border-color:var(--acc);border-width:2.5px;font-weight:800}
+.cal-cell.sel{background:var(--acc2);border-color:var(--acc)}
+.cal-cell .marks{position:absolute;left:0;right:0;bottom:3px;display:flex;justify-content:center;align-items:center;gap:3px;line-height:1}
+.cal-cell .dot{color:var(--acc);font-size:13px}
+.cal-cell .hosp{font-size:10px;font-weight:800;color:#fff;background:#ea580c;border-radius:5px;padding:1px 4px}
+.cal-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:10px}
+.cal-legend .dot{color:var(--acc);font-size:13px}
+.cal-legend .hosp{font-size:10px;font-weight:800;color:#fff;background:#ea580c;border-radius:5px;padding:1px 4px}
+button.btn.hosp-on{background:#ea580c}
 </style>
 </head>
 <body>
@@ -70,13 +89,28 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
 <!-- 記録 -->
 <section class="tab on" id="tab-record">
   <div class="card">
-    <h2>記録</h2>
+    <div class="calnav">
+      <button type="button" id="calPrev" aria-label="前の月">‹</button>
+      <div class="cal-title" id="calTitle">カレンダー</div>
+      <button type="button" id="calNext" aria-label="次の月">›</button>
+    </div>
+    <div class="cal-dow"><div class="sun">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="sat">土</div></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="cal-legend">
+      <span><span class="dot">●</span> 記録あり</span>
+      <span><span class="hosp">病</span> 病院の日</span>
+    </div>
+  </div>
+  <div class="card" id="dayCard">
+    <h2 id="dayTitle">今日の記録</h2>
+    <div id="dayEntries"></div>
     <button class="btn" id="eAddBtn">＋ 記録を追加</button>
     <div id="eChooser" class="hidden">
       <button class="btn sub" id="eAddWeight">体重を追加</button>
       <button class="btn sub" id="eAddBp">血圧を追加</button>
       <button class="btn sub" id="eAddTemp">体温を追加</button>
     </div>
+    <button class="btn sub" id="dayHospBtn">この日を病院の日にする</button>
   </div>
   <div class="card hidden" id="eFormCard">
     <h2 id="eFormTitle">記録を追加</h2>
@@ -106,7 +140,6 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
     <button class="btn sub" id="eCancel">やめる</button>
     <button class="btn danger hidden" id="eDelete">この記録を削除</button>
   </div>
-  <div id="entryList"></div>
 </section>
 
 <!-- 検査 -->
@@ -195,7 +228,7 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
   </div>
 </section>
 
-<footer>健康手帳 v4</footer>
+<footer>健康手帳 v5</footer>
 </main>
 
 <nav id="tabbar">
@@ -216,7 +249,7 @@ let _db = null;
 function dbOpen() {
   if (_db) return Promise.resolve(_db);
   return new Promise((res, rej) => {
-    const rq = indexedDB.open(DB_NAME, 2);
+    const rq = indexedDB.open(DB_NAME, 3);
     rq.onupgradeneeded = () => {
       const db = rq.result;
       if (!db.objectStoreNames.contains('daily')) db.createObjectStore('daily', { keyPath: 'date' });
@@ -224,6 +257,7 @@ function dbOpen() {
       if (!db.objectStoreNames.contains('meds')) db.createObjectStore('meds', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('entries')) db.createObjectStore('entries', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('days')) db.createObjectStore('days', { keyPath: 'date' });
     };
     rq.onsuccess = () => { _db = rq.result; res(_db); };
     rq.onerror = () => rej(rq.error);
@@ -297,11 +331,11 @@ function closeEntryForm() {
   document.getElementById('eFormCard').classList.add('hidden');
   editEntryId = null;
 }
-function newEntry(type) {
+function newEntry(type, dateStr) {
   editEntryId = null;
   entryType = type;
   const n = nowParts();
-  document.getElementById('eDate').value = n.date;
+  document.getElementById('eDate').value = dateStr || n.date;
   document.getElementById('eTime').value = n.time;
   setNum('eWeight', null); setNum('eBpS', null); setNum('eBpD', null); setNum('eBpP', null); setNum('eTemp', null);
   document.getElementById('eMemo').value = '';
@@ -354,6 +388,8 @@ async function saveEntry() {
   };
   await store.put('entries', rec);
   closeEntryForm();
+  selDate = date;
+  calCursor = { y: Number(date.slice(0, 4)), m: Number(date.slice(5, 7)) - 1 };
   await renderEntries();
   alert('記録しました');
 }
@@ -364,39 +400,111 @@ async function deleteEntry() {
   closeEntryForm();
   await renderEntries();
 }
-async function renderEntries() {
-  const list = ((await store.all('entries')) || []).slice()
+/* ===== カレンダー（記録タブ） =====
+   days ストア: {date: "YYYY-MM-DD", hospital: true} … 手動で登録した「病院の日」。
+   検査（labs）・処方（meds）がある日も自動で病院の日として表示する。 */
+const DOW_JA = ['日', '月', '火', '水', '木', '金', '土'];
+let calCursor = (() => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; })();
+let selDate = todayStr();
+function dateStrOf(y, m, d) { return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function jpDateTitle(ds) {
+  const d = new Date(ds + 'T00:00:00');
+  return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + DOW_JA[d.getDay()] + '）';
+}
+async function hospitalDates() {
+  const auto = new Set(), manual = new Set();
+  for (const l of (await store.all('labs')) || []) if (l && l.date) auto.add(l.date);
+  for (const r of (await store.all('meds')) || []) if (r && r.date) auto.add(r.date);
+  for (const d of (await store.all('days')) || []) if (d && d.date && d.hospital) manual.add(d.date);
+  return { auto, manual };
+}
+async function isHospitalDay(ds) {
+  const h = await hospitalDates();
+  return h.auto.has(ds) || h.manual.has(ds);
+}
+async function toggleHospitalDay() {
+  const cur = await store.get('days', selDate);
+  if (cur && cur.hospital) await store.del('days', selDate);
+  else await store.put('days', { date: selDate, hospital: true });
+  await renderEntries();
+}
+function selectDate(ds) {
+  selDate = ds;
+  calCursor = { y: Number(ds.slice(0, 4)), m: Number(ds.slice(5, 7)) - 1 };
+  return renderEntries();
+}
+async function renderCalendar() {
+  const { y, m } = calCursor;
+  document.getElementById('calTitle').textContent = y + '年' + (m + 1) + '月';
+  const entryDates = new Set(((await store.all('entries')) || []).map(e => (e.dt || '').slice(0, 10)));
+  const hosp = await hospitalDates();
+  const grid = document.getElementById('calGrid');
+  grid.innerHTML = '';
+  const firstDow = new Date(y, m, 1).getDay();
+  const start = new Date(y, m, 1 - firstDow);
+  const today = todayStr();
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const ds = dateStrOf(d.getFullYear(), d.getMonth(), d.getDate());
+    const cell = document.createElement('div');
+    cell.className = 'cal-cell' + (d.getMonth() !== m ? ' dim' : '') + (ds === today ? ' today' : '') + (ds === selDate ? ' sel' : '');
+    cell.dataset.date = ds;
+    let marks = '';
+    if (entryDates.has(ds)) marks += '<span class="dot">●</span>';
+    if (hosp.auto.has(ds) || hosp.manual.has(ds)) marks += '<span class="hosp">病</span>';
+    cell.innerHTML = '<div>' + d.getDate() + '</div>' + (marks ? '<div class="marks">' + marks + '</div>' : '');
+    cell.addEventListener('click', () => selectDate(ds));
+    grid.appendChild(cell);
+  }
+}
+async function renderDayDetail() {
+  document.getElementById('dayTitle').textContent = jpDateTitle(selDate);
+  const list = ((await store.all('entries')) || [])
+    .filter(e => (e.dt || '').slice(0, 10) === selDate)
     .sort((a, b) => ((b.dt || '').localeCompare(a.dt || '')) || (b.id || '').localeCompare(a.id || ''));
-  const wrap = document.getElementById('entryList');
+  const wrap = document.getElementById('dayEntries');
   wrap.innerHTML = '';
   if (!list.length) {
-    wrap.innerHTML = '<div class="card"><p class="note">まだ記録がありません。「記録を追加」から体重・血圧・体温を記録できます。</p></div>';
-    return;
+    wrap.innerHTML = '<p class="note">この日の記録はまだありません。「記録を追加」から体重・血圧・体温を記録できます。</p>';
   }
-  let curDate = null;
-  let groupCard = null;
   for (const e of list) {
-    const date = (e.dt || '').slice(0, 10);
-    if (date !== curDate) {
-      curDate = date;
-      groupCard = document.createElement('div'); groupCard.className = 'card';
-      const h = document.createElement('h2'); h.textContent = date;
-      groupCard.appendChild(h);
-      wrap.appendChild(groupCard);
-    }
     const div = document.createElement('div'); div.className = 'item tap';
     const time = (e.dt || '').slice(11, 16);
     div.innerHTML = '<div class="vals"><b>' + esc(time) + '</b>　' + esc(entrySummary(e)) + (e.memo ? '<br>' + esc(e.memo) : '') + '</div>';
     div.addEventListener('click', () => editEntry(e.id));
-    groupCard.appendChild(div);
+    wrap.appendChild(div);
+  }
+  const hosp = await hospitalDates();
+  const btn = document.getElementById('dayHospBtn');
+  btn.classList.remove('hosp-on');
+  if (hosp.manual.has(selDate)) {
+    btn.textContent = '病院の日（登録済み）— 解除する';
+    btn.classList.add('hosp-on');
+  } else if (hosp.auto.has(selDate)) {
+    btn.textContent = '病院の日（検査・処方の記録あり）— 登録もする';
+  } else {
+    btn.textContent = 'この日を病院の日にする';
   }
 }
+async function renderEntries() {
+  await renderCalendar();
+  await renderDayDetail();
+}
+document.getElementById('calPrev').addEventListener('click', () => {
+  calCursor = { y: calCursor.m === 0 ? calCursor.y - 1 : calCursor.y, m: calCursor.m === 0 ? 11 : calCursor.m - 1 };
+  renderCalendar();
+});
+document.getElementById('calNext').addEventListener('click', () => {
+  calCursor = { y: calCursor.m === 11 ? calCursor.y + 1 : calCursor.y, m: calCursor.m === 11 ? 0 : calCursor.m + 1 };
+  renderCalendar();
+});
+document.getElementById('dayHospBtn').addEventListener('click', toggleHospitalDay);
 document.getElementById('eAddBtn').addEventListener('click', () => {
   document.getElementById('eChooser').classList.toggle('hidden');
 });
-document.getElementById('eAddWeight').addEventListener('click', () => newEntry('weight'));
-document.getElementById('eAddBp').addEventListener('click', () => newEntry('bp'));
-document.getElementById('eAddTemp').addEventListener('click', () => newEntry('temp'));
+document.getElementById('eAddWeight').addEventListener('click', () => newEntry('weight', selDate));
+document.getElementById('eAddBp').addEventListener('click', () => newEntry('bp', selDate));
+document.getElementById('eAddTemp').addEventListener('click', () => newEntry('temp', selDate));
 document.getElementById('eSave').addEventListener('click', saveEntry);
 document.getElementById('eCancel').addEventListener('click', closeEntryForm);
 document.getElementById('eDelete').addEventListener('click', deleteEntry);
@@ -881,6 +989,7 @@ async function renderGraphs() {
 /* ===== Settings: export / import ===== */
 async function exportData() {
   const entries = (await store.all('entries')) || [];
+  const days = (await store.all('days')) || [];
   const meds = (await store.all('meds')) || [];
   const labsRaw = (await store.all('labs')) || [];
   const labs = [];
@@ -892,7 +1001,7 @@ async function exportData() {
     }
     labs.push(o);
   }
-  return { type: 'kenko-backup', version: 3, exportedAt: new Date().toISOString(), entries, meds, labs };
+  return { type: 'kenko-backup', version: 4, exportedAt: new Date().toISOString(), entries, days, meds, labs };
 }
 async function importLabsArray(arr) {
   let n = 0;
@@ -952,9 +1061,10 @@ async function importData(obj) {
   }
   if (obj.type === 'kenko-backup') {
     if (!confirm('バックアップを復元します。今のデータは上書きされます。よろしいですか？')) return 'やめました';
-    await store.clear('daily'); await store.clear('meds'); await store.clear('labs'); await store.clear('photos'); await store.clear('entries');
+    await store.clear('daily'); await store.clear('meds'); await store.clear('labs'); await store.clear('photos'); await store.clear('entries'); await store.clear('days');
     for (const d of obj.daily || []) await store.put('daily', d);
     for (const en of obj.entries || []) await store.put('entries', en);
+    for (const dy of obj.days || []) await store.put('days', dy);
     for (const m of obj.meds || []) await store.put('meds', m);
     for (const r of obj.labs || []) {
       const o = Object.assign({}, r, { photos: [] });
@@ -1004,7 +1114,7 @@ migrateDaily().then(() => { renderEntries(); renderLabs(); renderRx(); }).catch(
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, renderEntries, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
