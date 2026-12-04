@@ -41,6 +41,14 @@ button.mini{min-height:44px;font-size:16px;padding:8px 14px;border-radius:10px;b
 .rxitem .rxhead{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px}
 .rxitem label.fl{margin-top:8px}
 .badge{display:inline-block;font-size:13px;color:#fff;background:var(--acc);border-radius:999px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+.rxmeta{font-size:15px;color:var(--mut);margin-top:3px}
+.rxgroup{margin-top:12px}
+.rxgh{font-size:16px;font-weight:800;color:var(--acc);background:var(--acc2);border-radius:8px;padding:6px 10px}
+.rxmed{padding:8px 2px 4px;border-bottom:1px dashed var(--line)}
+.rxmed:last-child{border-bottom:none}
+.rxname{font-size:19px;font-weight:800;line-height:1.4}
+.rxdose{font-size:15px;color:var(--mut);margin-top:2px}
+.rxmemo{display:inline-block;font-size:12.5px;font-weight:700;color:var(--bad);background:#fee2e2;border-radius:999px;padding:2px 9px;margin-left:8px;vertical-align:middle}
 .low{color:#1d4ed8;font-weight:700}
 table.ltab{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}
 table.ltab th,table.ltab td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
@@ -205,7 +213,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v12</footer>
+<footer>健康手帳 v13</footer>
 </main>
 
 <nav id="tabbar">
@@ -787,6 +795,48 @@ async function deleteRx(id) {
   await store.del('meds', id);
   renderRx();
 }
+/* v13: 飲むタイミング（用法＋回数）でグループ分けして見やすく表示する */
+function rxGroupHead(it) {
+  const u = (it.usage || '').trim(), p = (it.per || '').trim();
+  if (u) return p ? u + '（' + p + '）' : u;
+  if (p) return p;
+  return 'その他';
+}
+/* グループの並び順：朝のみ → 朝昼夕 → 朝夕 → 夕のみ → その他 */
+function rxGroupRank(usage) {
+  const u = usage || '';
+  const a = u.includes('朝'), h = u.includes('昼'), y = u.includes('夕');
+  if (a && h && y) return 1;
+  if (a && y) return 2;
+  if (a) return 0;
+  if (y && !h) return 3;
+  return 4;
+}
+function rxGroups(items) {
+  const map = new Map();
+  (items || []).forEach(it => {
+    const head = rxGroupHead(it);
+    if (!map.has(head)) map.set(head, { head, rank: rxGroupRank(it.usage), seq: map.size, items: [] });
+    map.get(head).items.push(it);
+  });
+  return [...map.values()].sort((x, y) => (x.rank - y.rank) || (x.seq - y.seq));
+}
+function addDaysStr(ds, n) {
+  const p = (ds || '').split('-').map(Number);
+  if (p.length !== 3 || p.some(isNaN)) return '';
+  const d = new Date(p[0], p[1] - 1, p[2] + n);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+/* 処方日＋（記録内の最大の日数−1日）＝ 飲み終わりの日 */
+function rxEndDateStr(r) {
+  let max = null;
+  (r.items || []).forEach(it => {
+    const d = Number(it.days);
+    if (it.days != null && it.days !== '' && !isNaN(d) && d > 0 && (max === null || d > max)) max = d;
+  });
+  if (max === null) return '';
+  return addDaysStr(r.date, max - 1);
+}
 async function renderRx() {
   const list = ((await store.all('meds')) || []).filter(r => r && Array.isArray(r.items))
     .slice().sort((a, b) => ((b.date || '').localeCompare(a.date || '')) || (b.id || '').localeCompare(a.id || ''));
@@ -796,18 +846,24 @@ async function renderRx() {
   list.forEach((r, idx) => {
     const div = document.createElement('div'); div.className = 'item';
     div.dataset.rxId = r.id;
-    const lines = (r.items || []).map(it => {
-      const bits = [];
-      if (it.dose) bits.push(esc(it.dose));
-      if (it.per) bits.push(esc(it.per));
-      if (it.days != null && it.days !== '') bits.push(it.days + '日分');
-      if (it.usage) bits.push(esc(it.usage));
-      return '・' + esc(it.name) + (bits.length ? '　' + bits.join('　') : '') + (it.memo ? '（' + esc(it.memo) + '）' : '');
+    const end = rxEndDateStr(r);
+    let html = '<div class="dt">' + esc(r.date) + (r.hospital ? '　' + esc(r.hospital) : '') + (idx === 0 ? '<span class="badge">最新</span>' : '') + '</div>' +
+      '<div class="rxmeta">全' + (r.items || []).length + '種類' + (end ? '　・　' + esc(fmtDateJP(end)) + 'まで' : '') + '</div>';
+    rxGroups(r.items).forEach(g => {
+      html += '<div class="rxgroup"><div class="rxgh">' + esc(g.head) + '</div>';
+      g.items.forEach(it => {
+        const bits = [];
+        if (it.dose) bits.push(esc(it.dose));
+        if (it.days != null && it.days !== '') bits.push(it.days + '日分');
+        html += '<div class="rxmed"><div class="rxname">' + esc(it.name) +
+          (it.memo ? '<span class="rxmemo">' + esc(it.memo) + '</span>' : '') + '</div>' +
+          (bits.length ? '<div class="rxdose">' + bits.join('・') + '</div>' : '') + '</div>';
+      });
+      html += '</div>';
     });
-    div.innerHTML = '<div class="dt">' + esc(r.date) + (r.hospital ? '　' + esc(r.hospital) : '') + (idx === 0 ? '<span class="badge">最新</span>' : '') + '</div>' +
-      '<div class="vals">' + lines.join('<br>') + '</div>' +
-      (r.memo ? '<div class="vals">' + esc(r.memo) + '</div>' : '') +
-      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="del">削除</button></div>';
+    if (r.memo) html += '<div class="vals">' + esc(r.memo) + '</div>';
+    html += '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="del">削除</button></div>';
+    div.innerHTML = html;
     div.querySelector('[data-act=del]').addEventListener('click', () => deleteRx(r.id));
     wrap.appendChild(div);
   });
@@ -1089,7 +1145,7 @@ document.getElementById('impFileMeds').addEventListener('change', async (e) => {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, deleteRx, labItemVal, importData, handleImportFile, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, deleteRx, rxGroups, rxEndDateStr, labItemVal, importData, handleImportFile, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
