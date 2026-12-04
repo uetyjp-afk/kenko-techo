@@ -181,7 +181,9 @@ button.btn.hosp-on{background:#ea580c}
 <section class="tab" id="tab-meds">
   <div class="card">
     <h2>処方記録の一覧</h2>
-    <p class="note">処方の記録は、処方箋の写真から作ったJSONファイルを「設定」タブのJSONインポートで取り込むと、ここに表示されます。</p>
+    <button class="btn" id="rxImpBtn">📥 JSONを読み込む</button>
+    <input type="file" id="impFileMeds" accept=".json,application/json" class="hidden">
+    <p class="note">処方箋の写真から作ったJSONファイルは、上の「📥 JSONを読み込む」ボタンから取り込めます（「設定」タブのJSONインポートからでも取り込めます）。</p>
     <div id="rxList"></div>
     <p class="note">病院に行った日ごとの記録です。一番上が最新の受診です。</p>
   </div>
@@ -203,7 +205,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v11</footer>
+<footer>健康手帳 v12</footer>
 </main>
 
 <nav id="tabbar">
@@ -789,7 +791,7 @@ async function renderRx() {
   const list = ((await store.all('meds')) || []).filter(r => r && Array.isArray(r.items))
     .slice().sort((a, b) => ((b.date || '').localeCompare(a.date || '')) || (b.id || '').localeCompare(a.id || ''));
   const wrap = document.getElementById('rxList');
-  if (!list.length) { wrap.innerHTML = '<p class="note">まだ処方記録がありません。処方箋の写真から作ったJSONを「設定」から取り込むと、ここに表示されます。</p>'; return; }
+  if (!list.length) { wrap.innerHTML = '<p class="note">まだ処方記録がありません。処方箋の写真から作ったJSONを上の「📥 JSONを読み込む」ボタンから取り込むと、ここに表示されます。</p>'; return; }
   wrap.innerHTML = '';
   list.forEach((r, idx) => {
     const div = document.createElement('div'); div.className = 'item';
@@ -1055,8 +1057,8 @@ document.getElementById('expBtn').addEventListener('click', async () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
-document.getElementById('impFile').addEventListener('change', async (e) => {
-  const f = e.target.files[0];
+/* JSON取り込みは設定タブと薬タブで共用する */
+async function handleImportFile(f) {
   if (!f) return;
   try {
     const obj = JSON.parse(await f.text());
@@ -1066,6 +1068,14 @@ document.getElementById('impFile').addEventListener('change', async (e) => {
   } catch (err) {
     alert('読み込めませんでした：' + err.message);
   }
+}
+document.getElementById('impFile').addEventListener('change', async (e) => {
+  await handleImportFile(e.target.files[0]);
+  e.target.value = '';
+});
+document.getElementById('rxImpBtn').addEventListener('click', () => document.getElementById('impFileMeds').click());
+document.getElementById('impFileMeds').addEventListener('change', async (e) => {
+  await handleImportFile(e.target.files[0]);
   e.target.value = '';
 });
 
@@ -1079,7 +1089,7 @@ document.getElementById('impFile').addEventListener('change', async (e) => {
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, deleteRx, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, deleteRx, labItemVal, importData, handleImportFile, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
