@@ -239,7 +239,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v7</footer>
+<footer>健康手帳 v8</footer>
 </main>
 
 <nav id="tabbar">
@@ -1098,7 +1098,9 @@ async function exportData() {
   return { type: 'kenko-backup', version: 4, exportedAt: new Date().toISOString(), entries, days, meds, labs };
 }
 async function importLabsArray(arr) {
-  let n = 0;
+  let added = 0, updated = 0;
+  /* 同じ日付の既存記録があれば、追加せず取り込み内容で更新する（手入力の誤りを読み取り結果で直せるように） */
+  const existing = ((await store.all('labs')) || []).slice();
   for (const e of arr || []) {
     /* 新形式: items=全項目の配列, fixed=主要項目（任意）。旧形式: items=主要項目のオブジェクト */
     let fixed = {};
@@ -1119,13 +1121,48 @@ async function importLabsArray(arr) {
       na: fixed.na != null ? fixed.na : null, k: fixed.k != null ? fixed.k : null
     };
     items = mergeItems(items, fx);
-    await store.put('labs', Object.assign({
-      id: uid(), date: e.date || todayStr(), source: e.source || '',
-      memo: e.memo || '', items, photos: []
-    }, fx));
-    n++;
+    const date = e.date || todayStr();
+    const src = e.source || '';
+    /* マージ先を探す：日付が一致し、両方に source がある場合は source も一致するもの */
+    let target = null;
+    for (const r of existing) {
+      if ((r.date || '') !== date) continue;
+      if (src && r.source && r.source !== src) continue;
+      target = r;
+      break;
+    }
+    if (target) {
+      /* 主要項目：取り込み側にある値で上書き（無い項目は既存のまま） */
+      for (const key of ['cr', 'cysc', 'egfr', 'bun', 'pc', 'ac', 'na', 'k']) {
+        if (fx[key] != null) target[key] = fx[key];
+      }
+      /* 全項目：同名は取り込み側で置き換え、取り込みに無い既存項目は残し、新しい項目は追加 */
+      const merged = (target.items || []).slice();
+      for (const it of items) {
+        const ix = merged.findIndex(x => x.name === it.name);
+        if (ix >= 0) merged[ix] = it; else merged.push(it);
+      }
+      target.items = merged;
+      if (!target.source && src) target.source = src;
+      /* メモ：取り込み側にあれば追記する（既存メモは消さない） */
+      const mIn = e.memo || '';
+      if (mIn) {
+        if (!target.memo) target.memo = mIn;
+        else if (!String(target.memo).includes(mIn)) target.memo = String(target.memo) + '\n' + mIn;
+      }
+      await store.put('labs', target);
+      updated++;
+    } else {
+      const rec = Object.assign({
+        id: uid(), date, source: src,
+        memo: e.memo || '', items, photos: []
+      }, fx);
+      await store.put('labs', rec);
+      existing.push(rec);
+      added++;
+    }
   }
-  return n;
+  return { added, updated };
 }
 async function importMedsArray(arr) {
   let n = 0;
@@ -1146,8 +1183,10 @@ async function importMedsArray(arr) {
 async function importData(obj) {
   if (!obj || typeof obj !== 'object') throw new Error('形式が違います');
   if (obj.type === 'kenko-labs') {
-    const n = await importLabsArray(obj.labs);
-    return '検査データを ' + n + ' 件追加しました';
+    const r = await importLabsArray(obj.labs);
+    const total = r.added + r.updated;
+    if (r.updated > 0) return '検査データを ' + total + ' 件取り込みました（うち ' + r.updated + ' 件は既存の記録を更新）';
+    return '検査データを ' + r.added + ' 件追加しました';
   }
   if (obj.type === 'kenko-meds') {
     const n = await importMedsArray(obj.records);
