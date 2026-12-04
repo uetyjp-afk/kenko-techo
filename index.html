@@ -120,6 +120,7 @@ button.btn.hosp-on{background:#ea580c}
       <button class="btn sub" id="eAddWeight">体重を追加</button>
       <button class="btn sub" id="eAddBp">血圧を追加</button>
       <button class="btn sub" id="eAddTemp">体温を追加</button>
+      <button class="btn sub" id="eAddCrc">クレアチニン・シスタチンCを追加</button>
     </div>
     <button class="btn sub" id="dayHospBtn">この日を病院の日にする</button>
   </div>
@@ -127,7 +128,7 @@ button.btn.hosp-on{background:#ea580c}
     <h2 id="eFormTitle">記録を追加</h2>
     <div class="row2">
       <div><label class="fl">日付</label><input type="date" id="eDate"></div>
-      <div><label class="fl">時刻</label><input type="time" id="eTime"></div>
+      <div id="eTimeWrap"><label class="fl">時刻</label><input type="time" id="eTime"></div>
     </div>
     <div id="eFieldsWeight">
       <label class="fl">体重（kg）</label>
@@ -144,6 +145,13 @@ button.btn.hosp-on{background:#ea580c}
     <div id="eFieldsTemp" class="hidden">
       <label class="fl">体温（℃）</label>
       <input type="number" id="eTemp" inputmode="decimal" step="0.1" placeholder="36.5">
+    </div>
+    <div id="eFieldsCrc" class="hidden">
+      <div class="row2">
+        <div><label class="fl">クレアチニン（mg/dL）</label><input type="number" id="eCr" inputmode="decimal" step="0.01" placeholder="例 1.20"></div>
+        <div><label class="fl">シスタチンC（mg/L）</label><input type="number" id="eCysc" inputmode="decimal" step="0.01" placeholder="例 0.98"></div>
+      </div>
+      <p class="note">どちらか片方だけでも記録できます。検査の記録として保存されます。</p>
     </div>
     <label class="fl">メモ</label>
     <textarea id="eMemo" placeholder="体調など"></textarea>
@@ -239,7 +247,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v8</footer>
+<footer>健康手帳 v9</footer>
 </main>
 
 <nav id="tabbar">
@@ -374,7 +382,7 @@ document.querySelectorAll('#tabbar button').forEach(b => {
 /* ===== Entries (記録) =====
    entries ストア: {id, type: "weight"|"bp"|"temp", dt: "YYYY-MM-DDTHH:MM", values, memo}
    values は weight:{weight} / bp:{sys,dia,pulse} / temp:{temp}。 */
-const ENTRY_LABEL = { weight: '体重', bp: '血圧', temp: '体温' };
+const ENTRY_LABEL = { weight: '体重', bp: '血圧', temp: '体温', crc: 'クレアチニン・シスタチンC' };
 let editEntryId = null;
 let entryType = 'weight';
 function nowParts() {
@@ -400,6 +408,9 @@ function setEntryFieldsVisible() {
   document.getElementById('eFieldsWeight').classList.toggle('hidden', entryType !== 'weight');
   document.getElementById('eFieldsBp').classList.toggle('hidden', entryType !== 'bp');
   document.getElementById('eFieldsTemp').classList.toggle('hidden', entryType !== 'temp');
+  document.getElementById('eFieldsCrc').classList.toggle('hidden', entryType !== 'crc');
+  /* クレアチニン・シスタチンCは検査（日付のみ）の記録なので時刻欄は出さない */
+  document.getElementById('eTimeWrap').classList.toggle('hidden', entryType === 'crc');
 }
 function openEntryForm() {
   const card = document.getElementById('eFormCard');
@@ -417,6 +428,7 @@ function newEntry(type, dateStr) {
   document.getElementById('eDate').value = dateStr || n.date;
   document.getElementById('eTime').value = n.time;
   setNum('eWeight', null); setNum('eBpS', null); setNum('eBpD', null); setNum('eBpP', null); setNum('eTemp', null);
+  setNum('eCr', null); setNum('eCysc', null);
   document.getElementById('eMemo').value = '';
   document.getElementById('eFormTitle').textContent = ENTRY_LABEL[type] + 'を記録';
   document.getElementById('eDelete').classList.add('hidden');
@@ -440,9 +452,56 @@ async function editEntry(id) {
   setEntryFieldsVisible();
   openEntryForm();
 }
+/* 「記録を追加」から入れたクレアチニン・シスタチンCは、検査（labs）として保存する。
+   同じ日付の検査記録があれば v8 の取り込みマージと同じ考え方で Cr・シスタチンC だけを更新し、
+   他の項目・写真・メモは消さない。なければ病院/科が空の検査記録を新規に作る。 */
+async function saveCrcToLab(date, cr, cysc, memo) {
+  const fx = { cr, cysc };
+  const labs = ((await store.all('labs')) || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const target = labs.find(r => (r.date || '') === date);
+  if (target) {
+    for (const key of ['cr', 'cysc']) if (fx[key] != null) target[key] = fx[key];
+    const merged = (target.items || []).slice();
+    for (const it of itemsFromFixed(fx)) {
+      const ix = merged.findIndex(x => x.name === it.name);
+      if (ix >= 0) merged[ix] = it; else merged.push(it);
+    }
+    target.items = merged;
+    if (memo) {
+      if (!target.memo) target.memo = memo;
+      else if (!String(target.memo).includes(memo)) target.memo = String(target.memo) + '\n' + memo;
+    }
+    await store.put('labs', target);
+    return target;
+  }
+  const rec = Object.assign({
+    id: uid(), date, source: '', memo: memo || '',
+    items: mergeItems([], fx), photos: []
+  }, fx);
+  await store.put('labs', rec);
+  return rec;
+}
+async function saveCrcEntry(date) {
+  const cr = num('eCr'), cysc = num('eCysc');
+  if (cr == null && cysc == null) { alert('クレアチニンかシスタチンCのどちらかを入れてください'); return; }
+  try {
+    await saveCrcToLab(date, cr, cysc, document.getElementById('eMemo').value);
+  } catch (e) {
+    console.error(e);
+    alert('保存できませんでした。画面上の案内を確認して、もう一度お試しください。');
+    return;
+  }
+  closeEntryForm();
+  selDate = date;
+  calCursor = { y: Number(date.slice(0, 4)), m: Number(date.slice(5, 7)) - 1 };
+  try { await renderEntries(); } catch (e) { console.error(e); }
+  try { window.scrollTo(0, 0); } catch (e) {}
+  showToast('記録しました');
+}
 async function saveEntry() {
   const date = document.getElementById('eDate').value;
   if (!date) { alert('日付を入れてください'); return; }
+  if (entryType === 'crc') { await saveCrcEntry(date); return; }
   const time = document.getElementById('eTime').value || '00:00';
   let values = {};
   if (entryType === 'weight') {
@@ -550,6 +609,11 @@ async function renderCalendar() {
     grid.appendChild(cell);
   }
 }
+/* 日の詳細欄から検査タブの編集画面を開く */
+async function openLabEditor(id) {
+  document.querySelector('#tabbar button[data-tab="labs"]').click();
+  await editLab(id);
+}
 async function renderDayDetail() {
   document.getElementById('dayTitle').textContent = jpDateTitle(selDate);
   const list = ((await store.all('entries')) || [])
@@ -557,15 +621,31 @@ async function renderDayDetail() {
     .sort((a, b) => ((b.dt || '').localeCompare(a.dt || '')) || (b.id || '').localeCompare(a.id || ''));
   const wrap = document.getElementById('dayEntries');
   wrap.innerHTML = '';
-  if (!list.length) {
-    wrap.innerHTML = '<p class="note">この日の記録はまだありません。「記録を追加」から体重・血圧・体温を記録できます。</p>';
-  }
+  let shown = 0;
   for (const e of list) {
     const div = document.createElement('div'); div.className = 'item tap';
     const time = (e.dt || '').slice(11, 16);
     div.innerHTML = '<div class="vals"><b>' + esc(time) + '</b>　' + esc(entrySummary(e)) + (e.memo ? '<br>' + esc(e.memo) : '') + '</div>';
     div.addEventListener('click', () => editEntry(e.id));
     wrap.appendChild(div);
+    shown++;
+  }
+  /* その日の検査記録があれば Cr・シスタチンC も出す（タップで検査の編集画面へ） */
+  const dayLabs = ((await store.all('labs')) || []).filter(r => (r.date || '') === selDate);
+  for (const r of dayLabs) {
+    const crv = labItemVal(r, 'cr'), cyv = labItemVal(r, 'cysc');
+    if (crv == null && cyv == null) continue;
+    const bits = [];
+    if (crv != null) bits.push('クレアチニン ' + fmtVal(crv));
+    if (cyv != null) bits.push('シスタチンC ' + fmtVal(cyv));
+    const div = document.createElement('div'); div.className = 'item tap';
+    div.innerHTML = '<div class="vals"><b>検査</b>　' + esc(bits.join('／')) + (r.source ? '<br>' + esc(r.source) : '') + '</div>';
+    div.addEventListener('click', () => openLabEditor(r.id));
+    wrap.appendChild(div);
+    shown++;
+  }
+  if (!shown) {
+    wrap.innerHTML = '<p class="note">この日の記録はまだありません。「記録を追加」から体重・血圧・体温・クレアチニン・シスタチンCを記録できます。</p>';
   }
   const hosp = await hospitalDates();
   const btn = document.getElementById('dayHospBtn');
@@ -599,6 +679,7 @@ document.getElementById('eAddBtn').addEventListener('click', () => {
 document.getElementById('eAddWeight').addEventListener('click', () => newEntry('weight', selDate));
 document.getElementById('eAddBp').addEventListener('click', () => newEntry('bp', selDate));
 document.getElementById('eAddTemp').addEventListener('click', () => newEntry('temp', selDate));
+document.getElementById('eAddCrc').addEventListener('click', () => newEntry('crc', selDate));
 document.getElementById('eSave').addEventListener('click', saveEntry);
 document.getElementById('eCancel').addEventListener('click', closeEntryForm);
 document.getElementById('eDelete').addEventListener('click', deleteEntry);
@@ -1252,7 +1333,7 @@ rxFormClear();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, openLabEditor, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
