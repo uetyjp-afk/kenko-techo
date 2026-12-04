@@ -60,6 +60,7 @@ svg.chart{width:100%;height:auto;background:#fff;display:block}
 .bigdate{font-size:14px;color:var(--mut);margin:2px 0 6px}
 .item.tap{cursor:pointer}
 .item.tap:active{background:#f0fdfa}
+.item.flash{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc2);background:#f0fdfa}
 .hidden{display:none}
 .calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .calnav .cal-title{flex:1;text-align:center;font-size:20px;font-weight:800;color:var(--ink)}
@@ -161,43 +162,11 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<!-- 検査 -->
+<!-- 検査（閲覧専用：追加はJSON取り込みから） -->
 <section class="tab" id="tab-labs">
-  <div class="card" id="labFormCard">
-    <h2 id="labFormTitle">検査結果を追加</h2>
-    <label class="fl">日付</label>
-    <input type="date" id="lDate">
-    <label class="fl">病院・科</label>
-    <input type="text" id="lSource" placeholder="例 ○○病院 移植外科">
-    <div class="row2">
-      <div><label class="fl">クレアチニン（mg/dL）</label><input type="number" id="lCr" inputmode="decimal" step="0.01"></div>
-      <div><label class="fl">シスタチンC（mg/L）</label><input type="number" id="lCysc" inputmode="decimal" step="0.01"></div>
-    </div>
-    <div class="row2">
-      <div><label class="fl">eGFR</label><input type="number" id="lEgfr" inputmode="decimal" step="0.1"></div>
-      <div><label class="fl">BUN（mg/dL）</label><input type="number" id="lBun" inputmode="decimal" step="0.1"></div>
-    </div>
-    <div class="row2">
-      <div><label class="fl">尿蛋白/クレアチニン比 P:C（g/g）</label><input type="number" id="lPc" inputmode="decimal" step="0.01"></div>
-      <div><label class="fl">アルブミン/クレアチニン比 A:C（mg/g）</label><input type="number" id="lAc" inputmode="decimal" step="1"></div>
-    </div>
-    <div class="row2">
-      <div><label class="fl">Na（mmol/L）</label><input type="number" id="lNa" inputmode="decimal" step="0.1"></div>
-      <div><label class="fl">K（mmol/L）</label><input type="number" id="lK" inputmode="decimal" step="0.1"></div>
-    </div>
-    <label class="fl">メモ</label>
-    <textarea id="lMemo" placeholder="受診の内容など"></textarea>
-    <label class="fl">全項目（報告書の項目をそのまま追加できます）</label>
-    <div id="lItems"></div>
-    <button class="btn sub" id="lAddItem" type="button">＋ 項目を追加</button>
-    <label class="fl">報告書の写真</label>
-    <input type="file" id="lPhotos" accept="image/*" multiple>
-    <div class="thumbs" id="lThumbs"></div>
-    <button class="btn" id="lSave">保存する</button>
-    <button class="btn sub hidden" id="lCancel">編集をやめる</button>
-  </div>
   <div class="card">
     <h2>検査結果の一覧</h2>
+    <p class="note">検査結果は、報告書の写真から作ったJSONファイルを「設定」タブのJSONインポートで取り込むと、ここに表示されます。</p>
     <div id="labList"></div>
     <p class="note">色付けは目安です（Cr 0.65–1.07、シスタチンC 0.63–0.95、eGFR 60以上、BUN 8–20、P:C 0.14以下）。</p>
   </div>
@@ -247,7 +216,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v9</footer>
+<footer>健康手帳 v10</footer>
 </main>
 
 <nav id="tabbar">
@@ -609,10 +578,19 @@ async function renderCalendar() {
     grid.appendChild(cell);
   }
 }
-/* 日の詳細欄から検査タブの編集画面を開く */
-async function openLabEditor(id) {
-  document.querySelector('#tabbar button[data-tab="labs"]').click();
-  await editLab(id);
+/* 日の詳細欄から検査タブへ切り替え、該当する検査記録を表示する（検査は閲覧専用なので編集は開かない） */
+async function showLab(id) {
+  const btn = document.querySelector('#tabbar button[data-tab="labs"]');
+  document.querySelectorAll('#tabbar button').forEach(x => x.classList.toggle('on', x === btn));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-labs'));
+  window.scrollTo(0, 0);
+  try { await renderLabs(); } catch (e) { console.error(e); }
+  const el = document.querySelector('#labList [data-lab-id="' + id + '"]');
+  if (el) {
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (err) {}
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 2400);
+  }
 }
 async function renderDayDetail() {
   document.getElementById('dayTitle').textContent = jpDateTitle(selDate);
@@ -630,7 +608,7 @@ async function renderDayDetail() {
     wrap.appendChild(div);
     shown++;
   }
-  /* その日の検査記録があれば Cr・シスタチンC も出す（タップで検査の編集画面へ） */
+  /* その日の検査記録があれば Cr・シスタチンC も出す（タップで検査タブの該当記録へ） */
   const dayLabs = ((await store.all('labs')) || []).filter(r => (r.date || '') === selDate);
   for (const r of dayLabs) {
     const crv = labItemVal(r, 'cr'), cyv = labItemVal(r, 'cysc');
@@ -640,7 +618,7 @@ async function renderDayDetail() {
     if (cyv != null) bits.push('シスタチンC ' + fmtVal(cyv));
     const div = document.createElement('div'); div.className = 'item tap';
     div.innerHTML = '<div class="vals"><b>検査</b>　' + esc(bits.join('／')) + (r.source ? '<br>' + esc(r.source) : '') + '</div>';
-    div.addEventListener('click', () => openLabEditor(r.id));
+    div.addEventListener('click', () => showLab(r.id));
     wrap.appendChild(div);
     shown++;
   }
@@ -702,9 +680,9 @@ async function migrateDaily() {
   }
 }
 
-/* ===== Labs (検査) ===== */
-let editLabId = null;
-let editPhotoIds = [];
+/* ===== Labs (検査) =====
+   v10: 検査タブは閲覧専用。追加・編集はアプリでは行わず、報告書の写真から作った
+   JSON を設定タブで取り込む。ここに残るのは一覧表示と削除だけ。 */
 const RANGES = { cr: [0.65, 1.07], cysc: [0.63, 0.95], egfr: [60, Infinity], bun: [8, 20], pc: [-Infinity, 0.14] };
 function badCls(key, v) {
   if (v === null || v === undefined || v === '' || !RANGES[key]) return '';
@@ -726,33 +704,6 @@ async function photoURL(id) {
   if (!p || !p.blob) return null;
   try { return URL.createObjectURL(p.blob); } catch (e) { return null; }
 }
-async function renderLabThumbs() {
-  const wrap = document.getElementById('lThumbs');
-  wrap.innerHTML = '';
-  for (const pid of editPhotoIds) {
-    const url = await photoURL(pid);
-    if (!url) continue;
-    const div = document.createElement('div'); div.className = 'th';
-    const img = document.createElement('img'); img.src = url; img.alt = '報告書';
-    img.addEventListener('click', () => openModal(url));
-    const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕';
-    del.addEventListener('click', async () => {
-      editPhotoIds = editPhotoIds.filter(x => x !== pid);
-      await store.del('photos', pid);
-      renderLabThumbs();
-    });
-    div.appendChild(img); div.appendChild(del); wrap.appendChild(div);
-  }
-}
-document.getElementById('lPhotos').addEventListener('change', async (e) => {
-  for (const f of e.target.files) {
-    const id = uid();
-    await store.put('photos', { id, blob: f });
-    editPhotoIds.push(id);
-  }
-  e.target.value = '';
-  renderLabThumbs();
-});
 function openModal(url) {
   document.getElementById('modalImg').src = url;
   document.getElementById('modal').classList.add('on');
@@ -788,113 +739,17 @@ function mergeItems(userItems, fixed) {
   }
   return items;
 }
-function labItemsWrap() { return document.getElementById('lItems'); }
-function renumberLabItems() {
-  labItemsWrap().querySelectorAll('.rxitem .rxno').forEach((el, i) => { el.textContent = '項目 ' + (i + 1); });
-}
-function addLabItemRow(it) {
-  it = it || {};
-  const div = document.createElement('div');
-  div.className = 'rxitem';
-  div.innerHTML =
-    '<div class="rxhead"><span class="rxno"></span><button type="button" class="mini lidel">削除</button></div>' +
-    '<label class="fl">項目名</label><input type="text" class="li-name" placeholder="例 尿蛋白定量">' +
-    '<div class="row2">' +
-    '<div><label class="fl">値</label><input type="text" class="li-value" placeholder="例 24.4"></div>' +
-    '<div><label class="fl">単位</label><input type="text" class="li-unit" placeholder="例 mg/dL"></div>' +
-    '</div>' +
-    '<div class="row2">' +
-    '<div><label class="fl">基準値</label><input type="text" class="li-ref" placeholder="例 0.0-0.14"></div>' +
-    '<div><label class="fl">判定</label><select class="li-flag"><option value="">なし</option><option value="H">H（高い）</option><option value="L">L（低い）</option></select></div>' +
-    '</div>';
-  div.querySelector('.li-name').value = it.name || '';
-  div.querySelector('.li-value').value = (it.value === null || it.value === undefined) ? '' : String(it.value);
-  div.querySelector('.li-unit').value = it.unit || '';
-  div.querySelector('.li-ref').value = it.ref || '';
-  div.querySelector('.li-flag').value = it.flag || '';
-  div.querySelector('.lidel').addEventListener('click', () => { div.remove(); renumberLabItems(); });
-  labItemsWrap().appendChild(div);
-  renumberLabItems();
-  return div;
-}
-function collectLabItems() {
-  const items = [];
-  labItemsWrap().querySelectorAll('.rxitem').forEach(div => {
-    const name = div.querySelector('.li-name').value.trim();
-    if (!name) return;
-    items.push({
-      name,
-      value: div.querySelector('.li-value').value.trim(),
-      unit: div.querySelector('.li-unit').value.trim(),
-      ref: div.querySelector('.li-ref').value.trim(),
-      flag: div.querySelector('.li-flag').value || ''
-    });
-  });
-  return items;
-}
-document.getElementById('lAddItem').addEventListener('click', () => addLabItemRow());
-function labFormClear() {
-  editLabId = null; editPhotoIds = [];
-  document.getElementById('labFormTitle').textContent = '検査結果を追加';
-  document.getElementById('lDate').value = todayStr();
-  document.getElementById('lSource').value = '';
-  ['lCr', 'lCysc', 'lEgfr', 'lBun', 'lPc', 'lAc', 'lNa', 'lK'].forEach(id => setNum(id, null));
-  document.getElementById('lMemo').value = '';
-  labItemsWrap().innerHTML = '';
-  addLabItemRow();
-  document.getElementById('lCancel').classList.add('hidden');
-  renderLabThumbs();
-}
-async function saveLab() {
-  const date = document.getElementById('lDate').value;
-  if (!date) { alert('日付を入れてください'); return; }
-  const fixed = {
-    cr: num('lCr'), cysc: num('lCysc'), egfr: num('lEgfr'), bun: num('lBun'),
-    pc: num('lPc'), ac: num('lAc'), na: num('lNa'), k: num('lK')
-  };
-  const rec = Object.assign({
-    id: editLabId || uid(), date,
-    source: document.getElementById('lSource').value.trim(),
-    memo: document.getElementById('lMemo').value,
-    items: mergeItems(collectLabItems(), fixed),
-    photos: editPhotoIds.slice()
-  }, fixed);
-  await store.put('labs', rec);
-  labFormClear();
-  await renderLabs();
-  alert('保存しました');
-}
-document.getElementById('lSave').addEventListener('click', saveLab);
-document.getElementById('lCancel').addEventListener('click', labFormClear);
-async function editLab(id) {
-  const r = await store.get('labs', id);
-  if (!r) return;
-  editLabId = r.id; editPhotoIds = (r.photos || []).slice();
-  document.getElementById('labFormTitle').textContent = '検査結果を編集';
-  document.getElementById('lDate').value = r.date || todayStr();
-  document.getElementById('lSource').value = r.source || '';
-  setNum('lCr', r.cr); setNum('lCysc', r.cysc); setNum('lEgfr', r.egfr); setNum('lBun', r.bun);
-  setNum('lPc', r.pc); setNum('lAc', r.ac); setNum('lNa', r.na); setNum('lK', r.k);
-  document.getElementById('lMemo').value = r.memo || '';
-  labItemsWrap().innerHTML = '';
-  (r.items || []).forEach(it => addLabItemRow(it));
-  if (!(r.items || []).length) addLabItemRow();
-  document.getElementById('lCancel').classList.remove('hidden');
-  renderLabThumbs();
-  window.scrollTo(0, 0);
-}
 async function deleteLab(id) {
   if (!confirm('この検査結果を削除しますか？')) return;
   const r = await store.get('labs', id);
   if (r && r.photos) for (const pid of r.photos) await store.del('photos', pid);
   await store.del('labs', id);
-  if (editLabId === id) labFormClear();
   renderLabs();
 }
 async function renderLabs() {
   const list = ((await store.all('labs')) || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const wrap = document.getElementById('labList');
-  if (!list.length) { wrap.innerHTML = '<p class="note">まだ検査結果がありません。</p>'; return; }
+  if (!list.length) { wrap.innerHTML = '<p class="note">まだ検査結果がありません。報告書の写真から作ったJSONを「設定」から取り込むと、ここに表示されます。</p>'; return; }
   wrap.innerHTML = '';
   for (const r of list) {
     const parts = [];
@@ -916,12 +771,12 @@ async function renderLabs() {
       tableHtml = '<table class="ltab"><tr><th>項目</th><th>結果</th><th>基準値</th></tr>' + rows + '</table>';
     }
     const div = document.createElement('div'); div.className = 'item';
+    div.dataset.labId = r.id;
     div.innerHTML = '<div class="dt">' + esc(r.date) + (r.source ? '　' + esc(r.source) : '') + '</div>' +
       (parts.length ? '<div class="vals">' + parts.join('　') + '</div>' : '') +
       tableHtml +
       (r.memo ? '<div class="vals">' + esc(r.memo) + '</div>' : '') + '<div class="thumbs"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="edit">編集</button><button class="mini" data-act="del">削除</button></div>';
-    div.querySelector('[data-act=edit]').addEventListener('click', () => editLab(r.id));
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="del">削除</button></div>';
     div.querySelector('[data-act=del]').addEventListener('click', () => deleteLab(r.id));
     const th = div.querySelector('.thumbs');
     for (const pid of (r.photos || [])) {
@@ -1320,9 +1175,7 @@ document.getElementById('impFile').addEventListener('change', async (e) => {
 });
 
 /* ===== init ===== */
-document.getElementById('lDate').value = todayStr();
 document.getElementById('rxDate').value = todayStr();
-labFormClear();
 rxFormClear();
 (async () => {
   try { await migrateDaily(); } catch (e) { console.error(e); }
@@ -1333,7 +1186,7 @@ rxFormClear();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, openLabEditor, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveLab, editLab, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, addLabItemRow, collectLabItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
