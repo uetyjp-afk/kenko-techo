@@ -177,24 +177,11 @@ button.btn.hosp-on{background:#ea580c}
   <div id="graphArea"></div>
 </section>
 
-<!-- 薬（処方記録） -->
+<!-- 薬（処方記録：閲覧専用：追加はJSON取り込みから） -->
 <section class="tab" id="tab-meds">
   <div class="card">
-    <h2 id="rxFormTitle">処方記録を追加</h2>
-    <label class="fl">病院に行った日</label>
-    <input type="date" id="rxDate">
-    <label class="fl">病院名</label>
-    <input type="text" id="rxHospital" placeholder="例 ○○病院">
-    <label class="fl">メモ</label>
-    <textarea id="rxMemo" placeholder="受診の内容など"></textarea>
-    <label class="fl">もらった薬</label>
-    <div id="rxItems"></div>
-    <button class="btn sub" id="rxAddItem" type="button">＋ 薬を追加</button>
-    <button class="btn" id="rxSave">保存する</button>
-    <button class="btn sub hidden" id="rxCancel">編集をやめる</button>
-  </div>
-  <div class="card">
     <h2>処方記録の一覧</h2>
+    <p class="note">処方の記録は、処方箋の写真から作ったJSONファイルを「設定」タブのJSONインポートで取り込むと、ここに表示されます。</p>
     <div id="rxList"></div>
     <p class="note">病院に行った日ごとの記録です。一番上が最新の受診です。</p>
   </div>
@@ -216,7 +203,7 @@ button.btn.hosp-on{background:#ea580c}
   </div>
 </section>
 
-<footer>健康手帳 v10</footer>
+<footer>健康手帳 v11</footer>
 </main>
 
 <nav id="tabbar">
@@ -790,114 +777,23 @@ async function renderLabs() {
   }
 }
 
-/* ===== Meds (薬：処方記録) =====
-   meds ストアには受診ごとの処方記録 {id, date, hospital, memo, items:[{name,dose,per,days,usage,memo}]} を保存する。 */
-let editRxId = null;
-function rxItemsWrap() { return document.getElementById('rxItems'); }
-function renumberRxItems() {
-  rxItemsWrap().querySelectorAll('.rxitem .rxno').forEach((el, i) => { el.textContent = '薬 ' + (i + 1); });
-}
-function addRxItemRow(it) {
-  it = it || {};
-  const div = document.createElement('div');
-  div.className = 'rxitem';
-  div.innerHTML =
-    '<div class="rxhead"><span class="rxno"></span><button type="button" class="mini rxdel">削除</button></div>' +
-    '<label class="fl">薬の名前</label><input type="text" class="rx-name" placeholder="例 ○○錠">' +
-    '<div class="row2">' +
-    '<div><label class="fl">量・規格</label><input type="text" class="rx-dose" placeholder="例 5mg"></div>' +
-    '<div><label class="fl">1回の量</label><input type="text" class="rx-per" placeholder="例 1錠"></div>' +
-    '</div>' +
-    '<div class="row2">' +
-    '<div><label class="fl">何日分</label><input type="number" class="rx-days" inputmode="numeric" placeholder="例 30"></div>' +
-    '<div><label class="fl">飲み方</label><input type="text" class="rx-usage" placeholder="例 朝食後"></div>' +
-    '</div>' +
-    '<label class="fl">メモ</label><input type="text" class="rx-memo">';
-  div.querySelector('.rx-name').value = it.name || '';
-  div.querySelector('.rx-dose').value = it.dose || '';
-  div.querySelector('.rx-per').value = it.per || '';
-  div.querySelector('.rx-days').value = (it.days === null || it.days === undefined) ? '' : it.days;
-  div.querySelector('.rx-usage').value = it.usage || '';
-  div.querySelector('.rx-memo').value = it.memo || '';
-  div.querySelector('.rxdel').addEventListener('click', () => { div.remove(); renumberRxItems(); });
-  rxItemsWrap().appendChild(div);
-  renumberRxItems();
-  return div;
-}
-function collectRxItems() {
-  const items = [];
-  rxItemsWrap().querySelectorAll('.rxitem').forEach(div => {
-    const name = div.querySelector('.rx-name').value.trim();
-    if (!name) return;
-    const daysV = div.querySelector('.rx-days').value.trim();
-    items.push({
-      name,
-      dose: div.querySelector('.rx-dose').value.trim(),
-      per: div.querySelector('.rx-per').value.trim(),
-      days: daysV === '' ? null : Number(daysV),
-      usage: div.querySelector('.rx-usage').value.trim(),
-      memo: div.querySelector('.rx-memo').value.trim()
-    });
-  });
-  return items;
-}
-function rxFormClear() {
-  editRxId = null;
-  document.getElementById('rxFormTitle').textContent = '処方記録を追加';
-  document.getElementById('rxDate').value = todayStr();
-  document.getElementById('rxHospital').value = '';
-  document.getElementById('rxMemo').value = '';
-  rxItemsWrap().innerHTML = '';
-  addRxItemRow();
-  document.getElementById('rxCancel').classList.add('hidden');
-}
-async function saveRx() {
-  const date = document.getElementById('rxDate').value;
-  if (!date) { alert('日付を入れてください'); return; }
-  const items = collectRxItems();
-  if (!items.length) { alert('薬を1つ以上入れてください'); return; }
-  const rec = {
-    id: editRxId || uid(), date,
-    hospital: document.getElementById('rxHospital').value.trim(),
-    memo: document.getElementById('rxMemo').value,
-    items
-  };
-  await store.put('meds', rec);
-  rxFormClear();
-  await renderRx();
-  alert('保存しました');
-}
-document.getElementById('rxSave').addEventListener('click', saveRx);
-document.getElementById('rxCancel').addEventListener('click', rxFormClear);
-document.getElementById('rxAddItem').addEventListener('click', () => addRxItemRow());
-async function editRx(id) {
-  const r = await store.get('meds', id);
-  if (!r) return;
-  editRxId = r.id;
-  document.getElementById('rxFormTitle').textContent = '処方記録を編集';
-  document.getElementById('rxDate').value = r.date || todayStr();
-  document.getElementById('rxHospital').value = r.hospital || '';
-  document.getElementById('rxMemo').value = r.memo || '';
-  rxItemsWrap().innerHTML = '';
-  (r.items || []).forEach(it => addRxItemRow(it));
-  if (!(r.items || []).length) addRxItemRow();
-  document.getElementById('rxCancel').classList.remove('hidden');
-  window.scrollTo(0, 0);
-}
+/* ===== Meds (薬：処方記録：閲覧専用) =====
+   meds ストアには受診ごとの処方記録 {id, date, hospital, memo, items:[{name,dose,per,days,usage,memo}]} を保存する。
+   追加・編集はアプリでは行わず、処方箋の写真から作ったJSONの取り込み（kenko-meds）でのみ行う。ここでは表示と削除だけ。 */
 async function deleteRx(id) {
   if (!confirm('この処方記録を削除しますか？')) return;
   await store.del('meds', id);
-  if (editRxId === id) rxFormClear();
   renderRx();
 }
 async function renderRx() {
   const list = ((await store.all('meds')) || []).filter(r => r && Array.isArray(r.items))
     .slice().sort((a, b) => ((b.date || '').localeCompare(a.date || '')) || (b.id || '').localeCompare(a.id || ''));
   const wrap = document.getElementById('rxList');
-  if (!list.length) { wrap.innerHTML = '<p class="note">まだ処方記録がありません。</p>'; return; }
+  if (!list.length) { wrap.innerHTML = '<p class="note">まだ処方記録がありません。処方箋の写真から作ったJSONを「設定」から取り込むと、ここに表示されます。</p>'; return; }
   wrap.innerHTML = '';
   list.forEach((r, idx) => {
     const div = document.createElement('div'); div.className = 'item';
+    div.dataset.rxId = r.id;
     const lines = (r.items || []).map(it => {
       const bits = [];
       if (it.dose) bits.push(esc(it.dose));
@@ -909,8 +805,7 @@ async function renderRx() {
     div.innerHTML = '<div class="dt">' + esc(r.date) + (r.hospital ? '　' + esc(r.hospital) : '') + (idx === 0 ? '<span class="badge">最新</span>' : '') + '</div>' +
       '<div class="vals">' + lines.join('<br>') + '</div>' +
       (r.memo ? '<div class="vals">' + esc(r.memo) + '</div>' : '') +
-      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="edit">編集</button><button class="mini" data-act="del">削除</button></div>';
-    div.querySelector('[data-act=edit]').addEventListener('click', () => editRx(r.id));
+      '<div style="display:flex;gap:8px;margin-top:10px"><button class="mini" data-act="del">削除</button></div>';
     div.querySelector('[data-act=del]').addEventListener('click', () => deleteRx(r.id));
     wrap.appendChild(div);
   });
@@ -1175,8 +1070,6 @@ document.getElementById('impFile').addEventListener('change', async (e) => {
 });
 
 /* ===== init ===== */
-document.getElementById('rxDate').value = todayStr();
-rxFormClear();
 (async () => {
   try { await migrateDaily(); } catch (e) { console.error(e); }
   renderEntries().catch(e => console.error(e));
@@ -1186,7 +1079,7 @@ rxFormClear();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
-window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, saveRx, editRx, deleteRx, addRxItemRow, collectRxItems, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
+window.__k = { store, newEntry, editEntry, saveEntry, deleteEntry, saveCrcToLab, showLab, deleteLab, renderEntries, renderCalendar, renderDayDetail, selectDate, toggleHospitalDay, isHospitalDay, hospitalDates, migrateDaily, entrySummary, deleteRx, labItemVal, importData, exportData, importLabsArray, importMedsArray, renderLabs, renderRx, renderGraphs, showToast, dbOpen, dbNoticeVisible: () => { const el = document.getElementById('dbNotice'); return !!el && !el.classList.contains('hidden'); }, getSelDate: () => selDate, getCalCursor: () => ({ ...calCursor }) };
 </script>
 </body>
 </html>
